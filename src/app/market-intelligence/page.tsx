@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { auth } from "@/lib/auth/server";
 import { query } from "@/lib/db";
+import MarketSignalSearch from "./market-signal-search";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +47,8 @@ export default async function MarketIntelligencePage() {
           </div>
         </header>
 
+        <MarketSignalSearch />
+
         <section className="surface mb-5 rounded-2xl p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-start gap-3">
@@ -54,7 +57,7 @@ export default async function MarketIntelligencePage() {
             </div>
             <div className="flex flex-wrap gap-2">
               <span className="rounded-lg border border-white/[0.08] px-3 py-2 text-[10px] text-slate-400">Coverage: 4 sectors</span>
-              <span className="rounded-lg border border-white/[0.08] px-3 py-2 text-[10px] text-slate-400">Refresh: not connected</span>
+              <span className="rounded-lg border border-white/[0.08] px-3 py-2 text-[10px] text-slate-400">Refresh: on-demand search</span>
             </div>
           </div>
           <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -62,7 +65,7 @@ export default async function MarketIntelligencePage() {
               { label: "Signals in sample", value: "04", note: "Illustrative records", icon: Activity },
               { label: "High-impact signals", value: "03", note: "Sample classification", icon: TrendingUp },
               { label: "Opportunity concepts", value: "03", note: "Not validated demand", icon: Target },
-              { label: "Live sources connected", value: "00", note: "Connectors not configured", icon: Globe2 }
+              { label: "Live discovery sources", value: "01", note: "GDELT on-demand search", icon: Globe2 }
             ].map((item) => { const Icon = item.icon; return <div key={item.label} className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4"><div className="flex items-center justify-between text-[11px] text-slate-400"><span>{item.label}</span><Icon size={15} className="text-cyan-200"/></div><div className="mt-3 text-2xl font-semibold text-white">{item.value}</div><div className="mt-1 text-[10px] text-slate-600">{item.note}</div></div>; })}
           </div>
         </section>
