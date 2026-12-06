@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { BookmarkPlus, LoaderCircle, Plus, RefreshCw, X } from "lucide-react";
 
 type WatchlistItem = {
@@ -42,7 +43,7 @@ export default function MarketWatchlist() {
     void loadItems();
   }, [loadItems]);
 
-  async function addItem(event: React.FormEvent<HTMLFormElement>) {
+  async function addItem(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const value = term.trim();
     if (value.length < 3) {
