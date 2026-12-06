@@ -134,9 +134,9 @@ export async function POST(request: Request, context: Context) {
       }
       if (!customerId && customerEmail) {
         const found = await client.query<{ id: string }>(
-          `SELECT id FROM customers WHERE organization_id = $1 AND email_normalized = $2
-           ORDER BY created_at ASC LIMIT 1`,
-          [organizationId, customerEmail]
+          `SELECT id FROM customers WHERE organization_id = $1 AND store_connection_id = $2
+           AND email_normalized = $3 ORDER BY created_at ASC LIMIT 1`,
+          [organizationId, connectionId, customerEmail]
         );
         customerId = found.rows[0]?.id ?? null;
       }
