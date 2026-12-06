@@ -94,7 +94,7 @@ async function send(sig) {
     headers: {
       "content-type": "application/json",
       "x-wc-webhook-signature": sig,
-      "x-wc-webhook-source": `https://${endpoint.hostname}/`,
+      "x-wc-webhook-source": `${endpoint.origin}/`,
       "x-wc-webhook-topic": "order.created",
       "x-wc-webhook-resource": "order",
       "x-wc-webhook-event": "created",
