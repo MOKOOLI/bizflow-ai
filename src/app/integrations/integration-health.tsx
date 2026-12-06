@@ -13,6 +13,10 @@ type HealthItem = {
   event_count: string;
   latest_event_type: string | null;
   latest_event_at: string | null;
+  invalid_signature_count: string;
+  duplicate_delivery_count: string;
+  last_invalid_signature_at: string | null;
+  last_duplicate_delivery_at: string | null;
 };
 
 function formatDate(value: string | null) {
@@ -46,6 +50,8 @@ export function IntegrationHealth() {
   const active = items.filter(item => item.status === "active").length;
   const waiting = items.filter(item => item.status === "pending").length;
   const totalEvents = items.reduce((sum, item) => sum + Number(item.event_count || 0), 0);
+  const invalidSignatures = items.reduce((sum, item) => sum + Number(item.invalid_signature_count || 0), 0);
+  const duplicateDeliveries = items.reduce((sum, item) => sum + Number(item.duplicate_delivery_count || 0), 0);
 
   return (
     <section className="surface mt-5 rounded-2xl p-5 sm:p-6">
@@ -64,6 +70,11 @@ export function IntegrationHealth() {
         <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-4"><div className="text-[10px] text-slate-500">Recorded events</div><div className="mt-2 text-2xl font-semibold text-white">{loading ? "—" : totalEvents.toLocaleString()}</div></div>
       </div>
 
+      <div className="mb-4 grid gap-3 sm:grid-cols-2">
+        <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-4"><div className="text-[10px] text-slate-500">Invalid signature attempts</div><div className="mt-2 text-xl font-semibold text-rose-200">{loading ? "—" : invalidSignatures.toLocaleString()}</div><div className="mt-1 text-[10px] text-slate-600">Aggregate rejected signature count; no payload or IP stored.</div></div>
+        <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-4"><div className="text-[10px] text-slate-500">Duplicate deliveries</div><div className="mt-2 text-xl font-semibold text-amber-200">{loading ? "—" : duplicateDeliveries.toLocaleString()}</div><div className="mt-1 text-[10px] text-slate-600">Valid signed deliveries already present in the event ledger.</div></div>
+      </div>
+
       {error ? <div role="alert" className="flex items-center gap-2 rounded-xl border border-rose-300/20 bg-rose-300/[0.05] p-4 text-xs text-rose-200"><AlertCircle size={15}/>{error}</div>
         : loading ? <div className="py-8 text-center text-xs text-slate-500">Loading verified connection data…</div>
         : items.length === 0 ? <div className="rounded-xl border border-dashed border-white/10 px-4 py-8 text-center text-xs text-slate-500">No connections yet. Create a signed webhook endpoint to start monitoring.</div>
@@ -73,7 +84,7 @@ export function IntegrationHealth() {
           <span className={item.status === "active" ? "inline-flex items-center gap-1 rounded-full border border-emerald-300/20 bg-emerald-300/[0.06] px-2.5 py-1 text-[10px] text-emerald-200" : "inline-flex items-center gap-1 rounded-full border border-amber-300/20 bg-amber-300/[0.06] px-2.5 py-1 text-[10px] text-amber-200"}>{item.status === "active" ? <CheckCircle2 size={11}/> : <Clock3 size={11}/>}{item.status}</span>
           <div className="w-full pl-12 text-[10px] text-slate-500 sm:w-auto sm:pl-0 sm:text-right"><div>Last verified event: {formatDate(item.latest_event_at || item.last_event_at)}</div><div className="mt-1 text-slate-600">Latest type: {item.latest_event_type || "—"}</div></div>
         </div>)}</div>}
-      <p className="mt-4 border-t border-white/[0.06] pt-3 text-[10px] leading-5 text-slate-600">Counts include events accepted into the ledger. Invalid signatures and rejected requests are not included; delivery failure analytics will be added only after a dedicated privacy-safe attempt log exists.</p>
+      <p className="mt-4 border-t border-white/[0.06] pt-3 text-[10px] leading-5 text-slate-600">Counts are aggregated per connection. Invalid signatures are counted without storing payloads, signature values, or IP addresses. Duplicate deliveries count only requests with a valid signature that matched an existing event key.</p>
     </section>
   );
 }
