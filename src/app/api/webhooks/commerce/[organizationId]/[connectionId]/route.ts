@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { withWebhook } from "@/lib/db";
 import { decryptSecret, verifyWebhookSignature } from "@/lib/integrations/crypto";
+import { stripSensitiveWebhookFields } from "@/lib/integrations/webhook-payload";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -98,11 +99,8 @@ export async function POST(request: Request, context: RouteContext) {
       const occurredAt = dateValue ? new Date(String(dateValue)) : new Date();
       const safeOccurredAt = Number.isNaN(occurredAt.getTime()) ? new Date() : occurredAt;
 
-      // Keep the event ledger useful without duplicating billing/shipping PII.
-      const storedPayload = { ...payload };
-      delete storedPayload.billing;
-      delete storedPayload.shipping;
-      delete storedPayload.customer;
+      // Keep event facts for debugging without duplicating customer PII.
+      const storedPayload = stripSensitiveWebhookFields(payload);
 
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO commerce_events

@@ -29,6 +29,8 @@ jobs:
           node-version: 24
       - name: Install dependencies
         run: npm install
+      - name: Webhook privacy and signature tests
+        run: npm run test:webhooks
       - name: Typecheck
         run: npm run typecheck
       - name: Build
