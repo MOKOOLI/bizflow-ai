@@ -49,7 +49,8 @@ See [.env.example](.env.example). Never commit real credentials.
 ## Roadmap
 
 - [x] Product foundation and demo dashboard
-- [ ] Database schema, tenant model, and migrations
+- [x] Initial tenant-scoped schema migration drafted (`db/migrations/0001_initial_schema.sql`)
+- [ ] Provision Neon database, apply migration, and add tested server-side DB access
 - [ ] Authentication and organization membership
 - [ ] First commerce integration (select Shopify or WooCommerce after pilot validation)
 - [ ] Event ingestion and idempotent workflow execution
