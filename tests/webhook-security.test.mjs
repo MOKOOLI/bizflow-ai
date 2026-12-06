@@ -11,6 +11,9 @@ test("removes customer PII recursively while retaining useful event facts", () =
     total: "29.95",
     customer_id: 17,
     billing: { email: "buyer@example.com", first_name: "Ada" },
+    billing_email: "buyer@example.com",
+    phone_number: "+4912345",
+    shipping_address: { address_1: "Example street 1", postcode: "12345" },
     line_items: [
       { product_id: 4, name: "Notebook", metadata: { phone: "+4912345", color: "blue" } }
     ]
