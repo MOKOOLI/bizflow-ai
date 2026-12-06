@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth/server";
 import { query, withTenant } from "@/lib/db";
 
@@ -199,11 +199,22 @@ export async function GET() {
   }
 }
 
-export async function POST() {
+export async function POST(request: NextRequest) {
   try {
     const workspace = await getWorkspace();
     if ("error" in workspace) {
       return NextResponse.json({ error: workspace.error }, { status: workspace.status });
+    }
+
+    const origin = request.headers.get("origin");
+    if (origin) {
+      try {
+        if (new URL(origin).origin !== request.nextUrl.origin) {
+          return NextResponse.json({ error: "Cross-origin refresh requests are not allowed." }, { status: 403 });
+        }
+      } catch {
+        return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+      }
     }
 
     const watchTerms = await withTenant(workspace.userId, workspace.organizationId, async (client) => {
@@ -220,6 +231,26 @@ export async function POST() {
 
     if (watchTerms.length === 0) {
       return NextResponse.json({ error: "Add at least one company or topic to your watchlist first." }, { status: 409 });
+    }
+
+    const refreshSlot = await withTenant(workspace.userId, workspace.organizationId, async (client) => {
+      const result = await client.query<{ last_started_at: string }>(
+        `INSERT INTO market_signal_refreshes (organization_id, last_started_at, started_by)
+         VALUES ($1, now(), $2)
+         ON CONFLICT (organization_id)
+         DO UPDATE SET last_started_at = now(), started_by = EXCLUDED.started_by, updated_at = now()
+         WHERE market_signal_refreshes.last_started_at <= now() - interval '5 minutes'
+         RETURNING last_started_at`,
+        [workspace.organizationId, workspace.userId]
+      );
+      return result.rows[0] ?? null;
+    });
+
+    if (!refreshSlot) {
+      return NextResponse.json(
+        { error: "A refresh was started recently. Please wait five minutes before refreshing again." },
+        { status: 429, headers: { "Retry-After": "300", "Cache-Control": "private, no-store" } }
+      );
     }
 
     const batches = await Promise.all(watchTerms.map(retrieveForTerm));
