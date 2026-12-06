@@ -82,7 +82,22 @@ export async function POST(request: Request, context: RouteContext) {
 
       const secret = decryptSecret(connection.credential_ciphertext);
       if (!verifyWebhookSignature(secret, rawBody, signature)) {
-        throw new Error("INVALID_SIGNATURE");
+        // Keep only an aggregate counter; never persist the untrusted payload or signature.
+        await client.query(
+          `UPDATE store_connections
+           SET invalid_signature_count = invalid_signature_count + 1,
+               last_invalid_signature_at = now(),
+               updated_at = now()
+           WHERE id = $1 AND organization_id = $2`,
+          [connectionId, organizationId]
+        );
+        return {
+          invalidSignature: true as const,
+          duplicate: false,
+          eventType: "",
+          normalizedOrder: false,
+          recoveredOpportunity: false
+        };
       }
 
       const providerEventId = (
@@ -112,6 +127,18 @@ export async function POST(request: Request, context: RouteContext) {
          RETURNING id`,
         [organizationId, connectionId, providerEventId, eventType, safeOccurredAt, JSON.stringify(storedPayload)]
       );
+
+      const isDuplicate = inserted.rowCount === 0;
+      if (isDuplicate) {
+        await client.query(
+          `UPDATE store_connections
+           SET duplicate_delivery_count = duplicate_delivery_count + 1,
+               last_duplicate_delivery_at = now(),
+               updated_at = now()
+           WHERE id = $1 AND organization_id = $2`,
+          [connectionId, organizationId]
+        );
+      }
 
       let normalizedOrder = false;
       let recoveredOpportunity = false;
@@ -380,8 +407,12 @@ export async function POST(request: Request, context: RouteContext) {
         [connectionId, organizationId]
       );
 
-      return { duplicate: inserted.rowCount === 0, eventType, normalizedOrder, recoveredOpportunity };
+      return { duplicate: isDuplicate, eventType, normalizedOrder, recoveredOpportunity };
     });
+
+    if ("invalidSignature" in result && result.invalidSignature) {
+      return NextResponse.json({ error: "Invalid webhook signature" }, { status: 401 });
+    }
 
     return NextResponse.json({ accepted: true, ...result }, { status: 200 });
   } catch (error) {
