@@ -34,7 +34,6 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   const signature =
-    request.headers.get("x-shopify-hmac-sha256") ||
     request.headers.get("x-wc-webhook-signature") ||
     request.headers.get("x-bizflow-signature");
 
@@ -66,14 +65,12 @@ export async function POST(request: Request, context: RouteContext) {
       }
 
       const providerEventId = (
-        request.headers.get("x-shopify-event-id") ||
         request.headers.get("x-wc-webhook-delivery-id") ||
         (typeof payload.id === "string" || typeof payload.id === "number" ? String(payload.id) : "") ||
         createHash("sha256").update(rawBody).digest("hex")
       ).slice(0, 250);
 
       const eventType = (
-        request.headers.get("x-shopify-topic") ||
         request.headers.get("x-wc-webhook-topic") ||
         (typeof payload.event_type === "string" ? payload.event_type : "") ||
         (typeof payload.type === "string" ? payload.type : "") ||
