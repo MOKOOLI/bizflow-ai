@@ -14,7 +14,8 @@
     "next": "^15.1.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "@neondatabase/serverless": "^1.0.2"
+    "@neondatabase/serverless": "^1.0.2",
+    "@neon/auth": "^0.8.2"
   },
   "devDependencies": {
     "@types/node": "^22.10.5",
