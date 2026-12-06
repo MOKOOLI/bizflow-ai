@@ -17,6 +17,7 @@ The authenticated endpoint `GET /api/market-intelligence/search?q=...` queries t
 - Requires a signed-in user with an initialized primary organization.
 - Search input is length-limited and stripped of control characters.
 - Only HTTPS article URLs are returned.
+- Provider fields are treated as untrusted input, normalized to bounded strings, and malformed JSON responses return HTTP 502.
 - The upstream host is fixed in server code; callers cannot supply arbitrary URLs.
 - Upstream request has an 8-second timeout and a 25-record maximum.
 - Responses are private and not cached by shared intermediaries.
@@ -35,4 +36,4 @@ After deployment and authentication, request:
 GET /api/market-intelligence/search?q=healthcare%20AI%20automation
 ```
 
-Expected: JSON with provider, retrieval timestamp, count, and article links, or a clear upstream error. Unauthenticated requests should return HTTP 401.
+Expected: JSON with provider, retrieval timestamp, count, and article links, or a clear upstream error. Each article exposes `seenAt` rather than implying the provider timestamp is its original publication date. Unauthenticated requests should return HTTP 401.
