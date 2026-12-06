@@ -201,15 +201,17 @@ final class BizFlow_WooCommerce_Abandonment {
     }
 
     public static function mark_order_completed($order_id, $posted_data = array(), $order = null) {
-        self::mark_current_session_completed();
-        if ($order_id) {
+        $session_completed = self::mark_current_session_completed();
+        if (!$session_completed && $order_id) {
             self::mark_order_email_completed(wc_get_order($order_id));
         }
     }
 
     public static function mark_store_api_order_completed($order) {
-        self::mark_current_session_completed();
-        self::mark_order_email_completed($order);
+        $session_completed = self::mark_current_session_completed();
+        if (!$session_completed) {
+            self::mark_order_email_completed($order);
+        }
     }
 
     public static function mark_order_by_email($order_id) {
@@ -219,16 +221,17 @@ final class BizFlow_WooCommerce_Abandonment {
     private static function mark_current_session_completed() {
         $hash = self::session_hash();
         if (!$hash) {
-            return;
+            return false;
         }
         global $wpdb;
-        $wpdb->update(
+        $updated = $wpdb->update(
             self::table_name(),
             array('completed_at' => current_time('mysql', true), 'updated_at' => current_time('mysql', true)),
-            array('session_hash' => $hash),
+            array('session_hash' => $hash, 'completed_at' => null),
             array('%s', '%s'),
-            array('%s')
+            array('%s', '%s')
         );
+        return $updated !== false && $updated > 0;
     }
 
     private static function mark_order_email_completed($order) {
@@ -244,7 +247,15 @@ final class BizFlow_WooCommerce_Abandonment {
             $wpdb->prepare(
                 "UPDATE " . self::table_name() . "
                  SET completed_at = %s, updated_at = %s
-                 WHERE customer_email = %s AND completed_at IS NULL AND created_at >= %s",
+                 WHERE id = (
+                    SELECT id FROM (
+                        SELECT id FROM " . self::table_name() . "
+                        WHERE customer_email = %s AND completed_at IS NULL
+                          AND created_at >= %s
+                        ORDER BY last_activity DESC, id DESC
+                        LIMIT 1
+                    ) AS latest_checkout
+                 )",
                 current_time('mysql', true),
                 current_time('mysql', true),
                 $email,
