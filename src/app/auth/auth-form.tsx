@@ -14,6 +14,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<"form" | "verify">("form");
+  const [otp, setOtp] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -23,9 +25,17 @@ export function AuthForm({ mode }: { mode: Mode }) {
     setError("");
     setMessage("");
     try {
+      if (mode === "sign-up" && step === "verify") {
+        await authClient.emailOtp.verifyEmail({ email, otp });
+        setMessage("Email verified. You can now sign in.");
+        router.replace("/auth/sign-in?verified=1");
+        router.refresh();
+        return;
+      }
       if (mode === "sign-up") {
         await authClient.signUp.email({ email, password, name: name.trim() || email.split("@")[0] });
-        setMessage("Your account request was received. Check your email for the verification code before signing in.");
+        setStep("verify");
+        setMessage("We sent a verification code to your email. Enter it below to activate your account.");
       } else {
         await authClient.signIn.email({ email, password });
         router.replace("/");
@@ -33,6 +43,19 @@ export function AuthForm({ mode }: { mode: Mode }) {
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Something went wrong. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resendCode() {
+    setBusy(true);
+    setError("");
+    try {
+      await authClient.emailOtp.sendVerificationOtp({ email, type: "email-verification" });
+      setMessage("A new verification code has been sent.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not resend the code.");
     } finally {
       setBusy(false);
     }
@@ -66,17 +89,18 @@ export function AuthForm({ mode }: { mode: Mode }) {
           <p className="mt-2 text-xs leading-6 text-slate-500">{mode === "sign-in" ? "Pick up where your team left off." : "Start with a secure account. You can invite your team later."}</p>
 
           <form onSubmit={submit} className="mt-8 space-y-4">
-            {mode === "sign-up" && <label className="block"><span className="mb-2 block text-[11px] font-medium text-slate-400">Your name</span><input value={name} onChange={e=>setName(e.target.value)} autoComplete="name" className="w-full rounded-xl border border-white/10 bg-white/[0.035] px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-emerald-300/50" placeholder="Jordan Davis"/></label>}
-            <label className="block"><span className="mb-2 block text-[11px] font-medium text-slate-400">Work email</span><span className="relative block"><Mail size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-600"/><input required type="email" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="email" className="w-full rounded-xl border border-white/10 bg-white/[0.035] py-3 pl-11 pr-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-emerald-300/50" placeholder="you@company.com"/></span></label>
-            <label className="block"><span className="mb-2 block text-[11px] font-medium text-slate-400">Password</span><input required minLength={8} type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete={mode === "sign-in" ? "current-password" : "new-password"} className="w-full rounded-xl border border-white/10 bg-white/[0.035] px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-emerald-300/50" placeholder="At least 8 characters"/></label>
+            {mode === "sign-up" && step === "form" && <label className="block"><span className="mb-2 block text-[11px] font-medium text-slate-400">Your name</span><input value={name} onChange={e=>setName(e.target.value)} autoComplete="name" className="w-full rounded-xl border border-white/10 bg-white/[0.035] px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-emerald-300/50" placeholder="Jordan Davis"/></label>}
+            {mode === "sign-up" && step === "verify" ? <label className="block"><span className="mb-2 block text-[11px] font-medium text-slate-400">6-digit verification code</span><input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={e=>setOtp(e.target.value.replace(/\\D/g, "").slice(0, 6))} className="w-full rounded-xl border border-white/10 bg-white/[0.035] px-4 py-3 text-center text-lg tracking-[.45em] text-white outline-none focus:border-emerald-300/50" placeholder="000000"/></label> : <label className="block"><span className="mb-2 block text-[11px] font-medium text-slate-400">Work email</span><span className="relative block"><Mail size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-600"/><input required type="email" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="email" className="w-full rounded-xl border border-white/10 bg-white/[0.035] py-3 pl-11 pr-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-emerald-300/50" placeholder="you@company.com"/></span></label>}
+            {!(mode === "sign-up" && step === "verify") && <label className="block"><span className="mb-2 block text-[11px] font-medium text-slate-400">Password</span><input required minLength={8} type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete={mode === "sign-in" ? "current-password" : "new-password"} className="w-full rounded-xl border border-white/10 bg-white/[0.035] px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-emerald-300/50" placeholder="At least 8 characters"/></label>}
             {error && <p role="alert" className="rounded-lg border border-rose-400/20 bg-rose-400/[0.06] px-3 py-2 text-xs text-rose-200">{error}</p>}
             {message && <p role="status" className="rounded-lg border border-emerald-300/20 bg-emerald-300/[0.06] px-3 py-2 text-xs leading-5 text-emerald-200">{message}</p>}
             <button disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-300 px-4 py-3.5 text-sm font-semibold text-[#071411] transition hover:bg-emerald-200 disabled:cursor-not-allowed disabled:opacity-60">
               {busy ? <LoaderCircle size={16} className="animate-spin"/> : null}
-              {busy ? "Please wait..." : mode === "sign-in" ? "Sign in" : "Create account"}
+              {busy ? "Please wait..." : mode === "sign-in" ? "Sign in" : step === "verify" ? "Verify email" : "Create account"}
               {!busy && <ArrowRight size={15}/>}
             </button>
           </form>
+          {mode === "sign-up" && step === "verify" && <button type="button" onClick={resendCode} disabled={busy} className="mt-4 w-full text-center text-[11px] font-medium text-emerald-300 hover:text-emerald-200 disabled:opacity-50">Resend verification code</button>}
 
           <div className="mt-7 border-t border-white/[0.07] pt-6 text-center text-xs text-slate-500">
             {mode === "sign-in" ? "New to BizFlow? " : "Already have an account? "}
