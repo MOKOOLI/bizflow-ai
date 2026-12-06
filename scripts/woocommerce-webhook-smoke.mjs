@@ -75,12 +75,12 @@ const deliveryId = `bizflow-smoke-${randomUUID()}`;
 const orderId = `smoke-${randomUUID()}`;
 const rawBody = JSON.stringify({
   id: orderId,
-  event_type: "order.created",
   status: "processing",
   currency: "EUR",
   total: "1.00",
   subtotal: "1.00",
   date_created: new Date().toISOString(),
+  date_modified: new Date().toISOString(),
 });
 
 function signature(body) {
@@ -94,8 +94,12 @@ async function send(sig) {
     headers: {
       "content-type": "application/json",
       "x-wc-webhook-signature": sig,
-      "x-wc-webhook-delivery-id": deliveryId,
+      "x-wc-webhook-source": `https://${endpoint.hostname}/`,
       "x-wc-webhook-topic": "order.created",
+      "x-wc-webhook-resource": "order",
+      "x-wc-webhook-event": "created",
+      "x-wc-webhook-id": "9001",
+      "x-wc-webhook-delivery-id": deliveryId,
     },
     body: rawBody,
     signal: AbortSignal.timeout(15_000),
