@@ -14,7 +14,7 @@ export default async function AutomationsPage() {
   `;
   if (!account?.primary_organization_id) redirect("/onboarding");
 
-  const workflows = await withTenant(account.id, account.primary_organization_id, async (client) => {
+  const data = await withTenant(account.id, account.primary_organization_id, async (client) => {
     const result = await client.query<{
       id: string;
       name: string;
@@ -25,8 +25,10 @@ export default async function AutomationsPage() {
     }>(
       "SELECT id, name, description, trigger_type, status, updated_at FROM workflows ORDER BY updated_at DESC LIMIT 50"
     );
-    return result.rows;
+    const approvals = await client.query<{ total: string }>("SELECT count(*)::text AS total FROM approval_requests WHERE status = 'pending'");
+    return { workflows: result.rows, pendingApprovals: Number(approvals.rows[0]?.total ?? 0) };
   });
+  const workflows = data.workflows;
 
   return (
     <main className="min-h-screen px-5 py-7 sm:px-8 lg:px-10">
@@ -39,7 +41,7 @@ export default async function AutomationsPage() {
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="surface rounded-2xl p-5"><div className="mb-3 text-xs text-slate-400">Total workflows</div><div className="text-3xl font-semibold text-white">{workflows.length}</div><div className="mt-2 text-[10px] text-slate-600">Stored in this workspace</div></div>
           <div className="surface rounded-2xl p-5"><div className="mb-3 text-xs text-slate-400">Active workflows</div><div className="text-3xl font-semibold text-white">{workflows.filter(x=>x.status==="active").length}</div><div className="mt-2 text-[10px] text-slate-600">Only enabled workflows</div></div>
-          <div className="surface rounded-2xl p-5"><div className="mb-3 text-xs text-slate-400">Pending approvals</div><div className="text-3xl font-semibold text-white">—</div><div className="mt-2 text-[10px] text-slate-600">Approval inbox is next</div></div>
+          <div className="surface rounded-2xl p-5"><div className="mb-3 text-xs text-slate-400">Pending approvals</div><div className="text-3xl font-semibold text-white">{data.pendingApprovals}</div><div className="mt-2 text-[10px] text-slate-600"><Link href="/opportunities" className="text-emerald-300 hover:underline">Review opportunity approvals</Link></div></div>
         </div>
 
         <section className="surface mt-5 overflow-hidden rounded-2xl">
