@@ -96,7 +96,7 @@ export async function GET(request: NextRequest) {
       .filter((article) => isSafeArticleUrl(article.url))
       .map((article) => ({
         title: (article.title ?? "Untitled article").slice(0, 500),
-        url: article.url,
+        url: article.url as string,
         publisher: (article.domain ?? "Unknown publisher").slice(0, 200),
         publishedAt: article.seendate ?? null,
         language: article.language ?? null,
