@@ -32,6 +32,9 @@ export async function POST(request: Request) {
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Invalid JSON body" }, { status: 400 });
   }
+  if (allowedOrigins.length === 0) {
+    return NextResponse.json({ error: "Enter at least one allowed storefront origin (for example https://shop.example)." }, { status: 400 });
+  }
   if (name.length < 2) {
     return NextResponse.json({ error: "Connection name must contain at least 2 characters" }, { status: 400 });
   }
