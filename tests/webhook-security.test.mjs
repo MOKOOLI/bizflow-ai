@@ -133,6 +133,12 @@ test("staging smoke test requires an explicit host allowlist and blocks producti
 
   assert.match(script, /BIZFLOW_WEBHOOK_ENV/);
   assert.match(script, /"x-wc-webhook-signature": sig/);
+  assert.match(script, /"x-wc-webhook-source":/);
+  assert.match(script, /"x-wc-webhook-topic": "order.created"/);
+  assert.match(script, /"x-wc-webhook-resource": "order"/);
+  assert.match(script, /"x-wc-webhook-event": "created"/);
+  assert.match(script, /"x-wc-webhook-id": "9001"/);
+  assert.doesNotMatch(script, /event_type: "order\.created"/);
   assert.match(script, /return digest;/);
   assert.doesNotMatch(script, /return `sha256=\$\{digest\}`/);
   assert.match(script, /BIZFLOW_WEBHOOK_SMOKE_TEST/);
@@ -199,8 +205,14 @@ test("smoke helper completes valid, duplicate, and invalid-signature checks agai
       const rawBody = Buffer.concat(chunks).toString("utf8");
       const signature = request.headers["x-wc-webhook-signature"];
       const deliveryId = request.headers["x-wc-webhook-delivery-id"];
+      const nativeHeadersPresent =
+        request.headers["x-wc-webhook-source"] === "http://127.0.0.1/" &&
+        request.headers["x-wc-webhook-topic"] === "order.created" &&
+        request.headers["x-wc-webhook-resource"] === "order" &&
+        request.headers["x-wc-webhook-event"] === "created" &&
+        request.headers["x-wc-webhook-id"] === "9001";
       const expected = createHmac("sha256", secret).update(rawBody, "utf8").digest("base64");
-      observed.push({ signatureValid: signature === expected, deliveryId, rawBody });
+      observed.push({ signatureValid: signature === expected, nativeHeadersPresent, deliveryId, rawBody });
 
       response.setHeader("content-type", "application/json");
       if (signature !== expected) {
@@ -256,8 +268,17 @@ test("smoke helper completes valid, duplicate, and invalid-signature checks agai
     assert.match(stdout, /PASS invalid signature/);
     assert.equal(observed.length, 3);
     assert.equal(observed[0].signatureValid, true);
+    assert.equal(observed[0].nativeHeadersPresent, true);
+    assert.equal(observed[1].nativeHeadersPresent, true);
+    assert.equal(observed[2].nativeHeadersPresent, true);
     assert.equal(observed[1].signatureValid, true);
     assert.equal(observed[2].signatureValid, false);
+    const nativeOrder = JSON.parse(observed[0].rawBody);
+    assert.equal(typeof nativeOrder.id, "string");
+    assert.equal(nativeOrder.status, "processing");
+    assert.equal(nativeOrder.currency, "EUR");
+    assert.equal(nativeOrder.total, "1.00");
+    assert.equal("event_type" in nativeOrder, false);
     assert.equal(observed[0].deliveryId, observed[1].deliveryId);
     assert.equal(observed[1].deliveryId, observed[2].deliveryId);
     assert.equal(seenDeliveries.size, 1);
