@@ -51,7 +51,7 @@ export function WebhookConnector() {
     <section className="surface rounded-2xl p-5 sm:p-6">
       <div className="mb-5 flex items-start gap-3">
         <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-300/15 bg-emerald-300/[0.07] text-emerald-200"><Webhook size={18}/></div>
-        <div className="min-w-0 flex-1"><h2 className="text-sm font-semibold text-slate-100">Signed commerce webhook</h2><p className="mt-1 text-[11px] leading-5 text-slate-500">Connect Shopify or WooCommerce without sharing store admin credentials. BizFlow verifies each HMAC signature before accepting an event.</p></div>
+        <div className="min-w-0 flex-1"><h2 className="text-sm font-semibold text-slate-100">Signed commerce webhook</h2><p className="mt-1 text-[11px] leading-5 text-slate-500">Connect WooCommerce or another HMAC-compatible commerce source without sharing store admin credentials. A dedicated Shopify app connector is not available yet.</p></div>
       </div>
 
       {!created ? <form onSubmit={submit} className="flex flex-col gap-3 sm:flex-row">
