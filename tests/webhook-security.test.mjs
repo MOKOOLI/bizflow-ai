@@ -63,3 +63,14 @@ test("WooCommerce completion marks one matching checkout instead of every same-e
   assert.match(adapter, /\$session_completed = self::mark_current_session_completed\(\);[\s\S]*?if \(!\$session_completed && \$order_id\)/);
   assert.match(adapter, /WHERE id = \([\s\S]*?WHERE customer_email = %s AND completed_at IS NULL[\s\S]*?ORDER BY last_activity DESC, id DESC[\s\S]*?LIMIT 1[\s\S]*?\) AS latest_checkout/);
 });
+
+
+test("does not register a duplicate payment-complete email matcher", () => {
+  const adapter = readFileSync(
+    new URL("../integrations/woocommerce-bizflow-abandonment/bizflow-woocommerce-abandonment.php", import.meta.url),
+    "utf8"
+  );
+
+  assert.doesNotMatch(adapter, /woocommerce_payment_complete/);
+  assert.doesNotMatch(adapter, /function\s+mark_order_by_email\s*\(/);
+});
