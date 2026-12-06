@@ -147,8 +147,8 @@ export async function POST(request: Request, context: RouteContext) {
             customerId = customer.rows[0]?.id ?? null;
           } else if (email) {
             const existing = await client.query<{ id: string }>(
-              "SELECT id FROM customers WHERE organization_id = $1 AND email_normalized = $2 ORDER BY created_at ASC LIMIT 1",
-              [organizationId, email]
+              "SELECT id FROM customers WHERE organization_id = $1 AND store_connection_id = $2 AND email_normalized = $3 ORDER BY created_at ASC LIMIT 1",
+              [organizationId, connectionId, email]
             );
             if (existing.rows[0]) {
               customerId = existing.rows[0].id;
