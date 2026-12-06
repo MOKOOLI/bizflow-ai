@@ -83,6 +83,26 @@ export async function withTenant<T>(
   }
 }
 
+export async function withWebhook<T>(
+  organizationId: string,
+  work: (client: PoolClient) => Promise<T>
+): Promise<T> {
+  const client = await getPool().connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.organization_id', $1, true)", [organizationId]);
+    await client.query("SELECT set_config('app.webhook', 'true', true)");
+    const result = await work(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export async function checkDatabase() {
   const result = await getPool().query("SELECT current_database() AS database, now() AS checked_at");
   return result.rows[0] as { database: string; checked_at: string };
