@@ -6,6 +6,7 @@
  *   BIZFLOW_WEBHOOK_URL=https://<staging-host>/api/webhooks/commerce/<org-uuid>/<connection-uuid>
  *   BIZFLOW_WEBHOOK_SECRET=<secret stored locally; never paste into chat>
  *   BIZFLOW_WEBHOOK_ENV=staging
+ *   BIZFLOW_WEBHOOK_STAGING_HOST=<exact staging hostname, without scheme or path>
  *   BIZFLOW_WEBHOOK_SMOKE_TEST=1
  *
  * Sends one synthetic order, replays the same delivery ID, then sends an
@@ -19,6 +20,7 @@ const required = [
   "BIZFLOW_WEBHOOK_URL",
   "BIZFLOW_WEBHOOK_SECRET",
   "BIZFLOW_WEBHOOK_ENV",
+  "BIZFLOW_WEBHOOK_STAGING_HOST",
   "BIZFLOW_WEBHOOK_SMOKE_TEST",
 ];
 
@@ -55,8 +57,14 @@ if (productionHosts.has(endpoint.hostname.toLowerCase())) {
   process.exit(2);
 }
 
+const expectedStagingHost = process.env.BIZFLOW_WEBHOOK_STAGING_HOST.trim().toLowerCase();
+if (!expectedStagingHost || endpoint.hostname.toLowerCase() !== expectedStagingHost) {
+  console.error("Safety stop: endpoint hostname must exactly match BIZFLOW_WEBHOOK_STAGING_HOST.");
+  process.exit(2);
+}
+
 const pathParts = endpoint.pathname.split("/");
-const uuidPattern = /^[0-9a-f-]{36}$/i;
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 if (pathParts.length !== 6 || pathParts[1] !== "api" || pathParts[2] !== "webhooks" || pathParts[3] !== "commerce" || !uuidPattern.test(pathParts[4]) || !uuidPattern.test(pathParts[5])) {
   console.error("Safety stop: URL path must be the BizFlow commerce webhook endpoint with UUID identifiers.");
   process.exit(2);
