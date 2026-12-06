@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import { stripSensitiveWebhookFields } from "../src/lib/integrations/webhook-payload.ts";
 import { verifyWebhookSignature } from "../src/lib/integrations/crypto.ts";
 import { normalizeExternalCustomerId } from "../src/lib/integrations/customer-identity.ts";
@@ -50,4 +51,15 @@ test("does not treat WooCommerce guest customer ID zero as a shared identity", (
   assert.equal(normalizeExternalCustomerId(null), null);
   assert.equal(normalizeExternalCustomerId(42), "42");
   assert.equal(normalizeExternalCustomerId("customer-42"), "customer-42");
+});
+
+
+test("WooCommerce completion marks one matching checkout instead of every same-email cart", () => {
+  const adapter = readFileSync(
+    new URL("../integrations/woocommerce-bizflow-abandonment/bizflow-woocommerce-abandonment.php", import.meta.url),
+    "utf8"
+  );
+
+  assert.match(adapter, /\$session_completed = self::mark_current_session_completed\(\);[\s\S]*?if \(!\$session_completed && \$order_id\)/);
+  assert.match(adapter, /WHERE id = \([\s\S]*?WHERE customer_email = %s AND completed_at IS NULL[\s\S]*?ORDER BY last_activity DESC, id DESC[\s\S]*?LIMIT 1[\s\S]*?\) AS latest_checkout/);
 });
