@@ -69,7 +69,7 @@ function canonicalizeArticleUrl(value: unknown): string | null {
   }
 }
 
-function scoreSignal(title: string, term: string, publisher: string) {
+function scoreSignal(title: string, term: string, publisher: string): { score: number; impact: "low" | "medium" | "high"; reasons: string[] } {
   const text = title.toLowerCase();
   const reasons: string[] = [];
   let score = 30;
