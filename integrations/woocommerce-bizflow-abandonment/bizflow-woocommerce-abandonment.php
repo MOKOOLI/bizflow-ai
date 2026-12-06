@@ -90,7 +90,6 @@ final class BizFlow_WooCommerce_Abandonment {
         add_action('woocommerce_checkout_update_order_review', array(__CLASS__, 'capture_checkout_review'), 20, 1);
         add_action('woocommerce_checkout_order_processed', array(__CLASS__, 'mark_order_completed'), 20, 3);
         add_action('woocommerce_store_api_checkout_order_processed', array(__CLASS__, 'mark_store_api_order_completed'), 20, 1);
-        add_action('woocommerce_payment_complete', array(__CLASS__, 'mark_order_by_email'), 20, 1);
         add_action(self::CRON_HOOK, array(__CLASS__, 'check_abandoned_checkout'), 10, 1);
         add_action(self::CLEANUP_HOOK, array(__CLASS__, 'cleanup_old_records'));
 
@@ -212,10 +211,6 @@ final class BizFlow_WooCommerce_Abandonment {
         if (!$session_completed) {
             self::mark_order_email_completed($order);
         }
-    }
-
-    public static function mark_order_by_email($order_id) {
-        self::mark_order_email_completed(wc_get_order($order_id));
     }
 
     private static function mark_current_session_completed() {
