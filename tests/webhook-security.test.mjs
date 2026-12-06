@@ -87,3 +87,16 @@ test("empty WooCommerce carts cancel pending abandonment tracking", () => {
 
   assert.match(captureCart, /if \(WC\(\)->cart->is_empty\(\)\)\s*\{\s*self::mark_current_session_completed\(\);\s*return;/);
 });
+
+test("storefront email identity matching is scoped to the originating store", () => {
+  const route = readFileSync(
+    new URL("../src/app/api/storefront/[organizationId]/[connectionId]/events/route.ts", import.meta.url),
+    "utf8"
+  );
+
+  assert.match(
+    route,
+    /SELECT id FROM customers WHERE organization_id = \\$1 AND store_connection_id = \\$2\\s+AND email_normalized = \\$3 ORDER BY created_at ASC LIMIT 1/
+  );
+  assert.match(route, /\\[organizationId, connectionId, customerEmail\\]/);
+});
