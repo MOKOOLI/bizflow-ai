@@ -102,6 +102,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
           </form>
           {mode === "sign-up" && step === "verify" && <button type="button" onClick={resendCode} disabled={busy} className="mt-4 w-full text-center text-[11px] font-medium text-emerald-300 hover:text-emerald-200 disabled:opacity-50">Resend verification code</button>}
 
+          {mode === "sign-in" && <div className="mt-4 text-right"><Link href="/auth/forgot-password" className="text-[11px] text-slate-500 hover:text-emerald-300">Forgot password?</Link></div>}
           <div className="mt-7 border-t border-white/[0.07] pt-6 text-center text-xs text-slate-500">
             {mode === "sign-in" ? "New to BizFlow? " : "Already have an account? "}
             <Link className="font-semibold text-emerald-300 hover:text-emerald-200" href={mode === "sign-in" ? "/auth/sign-up" : "/auth/sign-in"}>{mode === "sign-in" ? "Create an account" : "Sign in"}</Link>
