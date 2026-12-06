@@ -1,0 +1,66 @@
+import { Pool, type PoolClient } from "@neondatabase/serverless";
+
+const globalForDb = globalThis as typeof globalThis & { bizflowPool?: Pool };
+
+function getPool() {
+  if (!process.env.DATABASE_URL) {
+    throw new Error("DATABASE_URL is not configured");
+  }
+  if (!globalForDb.bizflowPool) {
+    globalForDb.bizflowPool = new Pool({
+      connectionString: process.env.DATABASE_URL,
+      max: 5,
+      idleTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 10_000
+    });
+  }
+  return globalForDb.bizflowPool;
+}
+
+export async function query<T extends Record<string, unknown> = Record<string, unknown>>(
+  strings: TemplateStringsArray,
+  ...values: unknown[]
+): Promise<T[]> {
+  const result = await getPool().query<T>(strings.join("?"), values);
+  return result.rows;
+}
+
+/**
+ * Run tenant-owned database work in one transaction.
+ * userId must come from a verified server-side session, never from request JSON.
+ * RLS checks both organization and user membership.
+ */
+export async function withTenant<T>(
+  userId: string,
+  organizationId: string,
+  work: (client: PoolClient) => Promise<T>
+): Promise<T> {
+  const client = await getPool().connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.organization_id', $1, true)", [organizationId]);
+    await client.query("SELECT set_config('app.user_id', $1, true)", [userId]);
+
+    const membership = await client.query(
+      "SELECT id, role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2 LIMIT 1",
+      [organizationId, userId]
+    );
+    if (membership.rowCount !== 1) {
+      throw new Error("Organization access denied");
+    }
+
+    const result = await work(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function checkDatabase() {
+  const result = await getPool().query("SELECT current_database() AS database, now() AS checked_at");
+  return result.rows[0] as { database: string; checked_at: string };
+}
