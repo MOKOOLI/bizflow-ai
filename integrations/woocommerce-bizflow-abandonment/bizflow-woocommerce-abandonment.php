@@ -101,6 +101,9 @@ final class BizFlow_WooCommerce_Abandonment {
             self::create_table();
             update_option(self::DB_VERSION_OPTION, self::VERSION);
         }
+        if (!wp_next_scheduled(self::CLEANUP_HOOK)) {
+            wp_schedule_event(time() + HOUR_IN_SECONDS, 'daily', self::CLEANUP_HOOK);
+        }
     }
 
     private static function settings() {
