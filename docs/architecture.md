@@ -22,6 +22,19 @@
 - Consent, unsubscribe, suppression, and quiet-hour rules are enforced before sending.
 - Usage is metered by tenant and action category.
 
+## Tenant transaction contract
+
+After authenticating a user, the server must verify their organization membership and role. For every tenant-scoped database operation, use a transaction and set the tenant context before querying:
+
+```sql
+BEGIN;
+SELECT set_config('app.organization_id', '<verified-organization-uuid>', true);
+-- tenant-scoped reads and writes
+COMMIT;
+```
+
+The value must come from a membership check, never from an untrusted browser parameter. Use a least-privilege runtime database role; do not expose the owner connection string to the browser. The initial migration enables and forces row-level security on tenant-owned tables. Organization creation needs a server-controlled UUID and matching transaction context.
+
 ## Not yet implemented
 
 Authentication, database access, tenant isolation enforcement, provider integrations, workflow execution, AI calls, billing, and production observability are not implemented in this initial UI foundation. Do not connect real customer data until these controls are in place and tested.
