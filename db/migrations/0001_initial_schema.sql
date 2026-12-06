@@ -170,28 +170,58 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 CREATE INDEX IF NOT EXISTS audit_logs_org_time_idx
   ON audit_logs (organization_id, created_at DESC);
 
--- Tenant-scoped tables require the server to set app.organization_id inside
--- each transaction after validating the authenticated user's membership.
-DO $$
-DECLARE
-  table_name text;
-BEGIN
-  FOREACH table_name IN ARRAY ARRAY[
-    'organization_memberships', 'store_connections',
-    'customers', 'commerce_events', 'workflows', 'workflow_executions',
-    'approval_requests', 'audit_logs'
-  ] LOOP
-    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', table_name);
-    EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', table_name);
-    EXECUTE format(
-      'CREATE POLICY tenant_isolation ON %I USING (organization_id = nullif(current_setting(''app.organization_id'', true), '''')::uuid) WITH CHECK (organization_id = nullif(current_setting(''app.organization_id'', true), '''')::uuid)',
-      table_name
-    );
-  END LOOP;
-END $$;
-
--- organizations uses id as its tenant key rather than organization_id.
-DROP POLICY IF EXISTS tenant_isolation ON organizations;
+-- Tenant-scoped tables require the server to set app.organization_id
+-- transaction-locally after validating the authenticated user's membership.
+ALTER TABLE organizations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE organizations FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON organizations
   USING (id = nullif(current_setting('app.organization_id', true), '')::uuid)
   WITH CHECK (id = nullif(current_setting('app.organization_id', true), '')::uuid);
+
+ALTER TABLE organization_memberships ENABLE ROW LEVEL SECURITY;
+ALTER TABLE organization_memberships FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON organization_memberships
+  USING (organization_id = nullif(current_setting('app.organization_id', true), '')::uuid)
+  WITH CHECK (organization_id = nullif(current_setting('app.organization_id', true), '')::uuid);
+
+ALTER TABLE store_connections ENABLE ROW LEVEL SECURITY;
+ALTER TABLE store_connections FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON store_connections
+  USING (organization_id = nullif(current_setting('app.organization_id', true), '')::uuid)
+  WITH CHECK (organization_id = nullif(current_setting('app.organization_id', true), '')::uuid);
+
+ALTER TABLE customers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE customers FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON customers
+  USING (organization_id = nullif(current_setting('app.organization_id', true), '')::uuid)
+  WITH CHECK (organization_id = nullif(current_setting('app.organization_id', true), '')::uuid);
+
+ALTER TABLE commerce_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE commerce_events FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON commerce_events
+  USING (organization_id = nullif(current_setting('app.organization_id', true), '')::uuid)
+  WITH CHECK (organization_id = nullif(current_setting('app.organization_id', true), '')::uuid);
+
+ALTER TABLE workflows ENABLE ROW LEVEL SECURITY;
+ALTER TABLE workflows FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON workflows
+  USING (organization_id = nullif(current_setting('app.organization_id', true), '')::uuid)
+  WITH CHECK (organization_id = nullif(current_setting('app.organization_id', true), '')::uuid);
+
+ALTER TABLE workflow_executions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE workflow_executions FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON workflow_executions
+  USING (organization_id = nullif(current_setting('app.organization_id', true), '')::uuid)
+  WITH CHECK (organization_id = nullif(current_setting('app.organization_id', true), '')::uuid);
+
+ALTER TABLE approval_requests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE approval_requests FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON approval_requests
+  USING (organization_id = nullif(current_setting('app.organization_id', true), '')::uuid)
+  WITH CHECK (organization_id = nullif(current_setting('app.organization_id', true), '')::uuid);
+
+ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE audit_logs FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON audit_logs
+  USING (organization_id = nullif(current_setting('app.organization_id', true), '')::uuid)
+  WITH CHECK (organization_id = nullif(current_setting('app.organization_id', true), '')::uuid);
