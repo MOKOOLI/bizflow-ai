@@ -1,4 +1,6 @@
 import { auth } from "@/lib/auth/server";
+import { query, withTenant } from "@/lib/db";
+import { redirect } from "next/navigation";
 import {
   Activity, ArrowDownRight, ArrowUpRight, Bot, ChevronDown, CircleHelp,
   Clock3, Command, CreditCard, LayoutDashboard, LifeBuoy, Plug,
@@ -36,7 +38,20 @@ export const dynamic = "force-dynamic";
 
 export default async function Home() {
   const { data: session } = await auth.getSession();
-  const displayName = session?.user?.name || session?.user?.email?.split("@")[0] || "there";
+  if (!session?.user?.id) redirect("/auth/sign-in");
+  const [account] = await query<{ id: string; primary_organization_id: string | null }>`
+    SELECT id, primary_organization_id FROM app_users WHERE auth_subject = ${session.user.id} LIMIT 1
+  `;
+  if (!account?.primary_organization_id) redirect("/onboarding");
+  const [workspace] = await withTenant(account.id, account.primary_organization_id, async (client) => {
+    const result = await client.query<{ name: string }>(
+      "SELECT name FROM organizations WHERE id = $1 LIMIT 1",
+      [account.primary_organization_id]
+    );
+    return result.rows;
+  });
+  const workspaceName = workspace?.name || "Your workspace";
+  const displayName = session.user.name || session.user.email?.split("@")[0] || "there";
   return (
     <main className="min-h-screen">
       <div className="mx-auto flex min-h-screen max-w-[1600px]">
@@ -55,7 +70,7 @@ export default async function Home() {
           <button className="mb-8 flex w-full items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.025] px-3 py-3 text-left">
             <span className="flex items-center gap-2.5">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-700/60 text-xs font-semibold text-slate-200">N</span>
-              <span><span className="block text-xs font-medium text-slate-200">Northstar Store</span><span className="mt-1 block text-[10px] text-slate-500">Demo workspace</span></span>
+              <span><span className="block text-xs font-medium text-slate-200">{workspaceName}</span><span className="mt-1 block text-[10px] text-slate-500">Workspace</span></span>
             </span>
             <ChevronDown size={14} className="text-slate-500" />
           </button>
