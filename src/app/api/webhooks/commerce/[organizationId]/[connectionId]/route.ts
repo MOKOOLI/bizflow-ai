@@ -114,6 +114,7 @@ export async function POST(request: Request, context: RouteContext) {
       );
 
       let normalizedOrder = false;
+      let recoveredOpportunity = false;
       if (inserted.rows[0] && eventType.toLowerCase().includes("order")) {
         const externalOrderId = asText(payload.id);
         if (externalOrderId) {
@@ -210,6 +211,37 @@ export async function POST(request: Request, context: RouteContext) {
               placedAt, sourceUpdatedAt
             ]
           );
+          // Attribute at most one eligible, most-recent abandoned checkout to this order.
+          // This is an operational 72-hour customer match, not proof of causal lift.
+          if (customerId) {
+            const recovered = await client.query<{ id: string }>(
+              `WITH matched_order AS (
+                 SELECT id FROM commerce_orders
+                 WHERE organization_id = $1 AND store_connection_id = $2 AND external_order_id = $3
+                 LIMIT 1
+               ), candidate AS (
+                 SELECT id FROM revenue_opportunities
+                 WHERE organization_id = $1 AND store_connection_id = $2
+                   AND customer_id = $4
+                   AND status IN ('open', 'consent_required', 'approval_pending', 'approved_not_sent')
+                   AND opened_at <= $5 AND expires_at >= $5
+                   AND recovered_order_id IS NULL
+                 ORDER BY opened_at DESC
+                 LIMIT 1
+                 FOR UPDATE
+               )
+               UPDATE revenue_opportunities ro
+               SET status = 'recovered',
+                   recovered_order_id = matched_order.id,
+                   recovered_at = $5,
+                   updated_at = now()
+               FROM candidate, matched_order
+               WHERE ro.id = candidate.id
+               RETURNING ro.id`,
+              [organizationId, connectionId, externalOrderId, customerId, placedAt]
+            );
+            recoveredOpportunity = recovered.rows.length > 0;
+          }
           normalizedOrder = true;
         }
       }
@@ -320,7 +352,7 @@ export async function POST(request: Request, context: RouteContext) {
         [connectionId, organizationId]
       );
 
-      return { duplicate: inserted.rowCount === 0, eventType, normalizedOrder };
+      return { duplicate: inserted.rowCount === 0, eventType, normalizedOrder, recoveredOpportunity };
     });
 
     return NextResponse.json({ accepted: true, ...result }, { status: 200 });
