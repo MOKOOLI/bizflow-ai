@@ -9,6 +9,11 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    env:
+      # Non-production placeholders let Next.js evaluate the auth module during CI builds.
+      NEON_AUTH_BASE_URL: https://auth.example.invalid
+      NEON_AUTH_COOKIE_SECRET: ci-only-placeholder-secret-not-used-outside-tests-1234567890
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
     steps:
       - name: Checkout
         uses: actions/checkout@v5
