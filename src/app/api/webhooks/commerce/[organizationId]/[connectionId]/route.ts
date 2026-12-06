@@ -268,9 +268,10 @@ export async function POST(request: Request, context: RouteContext) {
         if (!opportunityCustomerId && customerEmail) {
           const byEmail = await client.query<{ id: string; full_name: string | null; marketing_consent: string }>(
             `SELECT id, full_name, marketing_consent FROM customers
-             WHERE organization_id = $1 AND email_normalized = $2
+             WHERE organization_id = $1 AND store_connection_id = $2
+               AND email_normalized = $3
              ORDER BY created_at ASC LIMIT 1`,
-            [organizationId, customerEmail]
+            [organizationId, connectionId, customerEmail]
           );
           if (byEmail.rows[0]) opportunityCustomerId = byEmail.rows[0].id;
         }
