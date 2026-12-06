@@ -15,6 +15,7 @@ export async function createCustomer(formData: FormData) {
   const emailInput = String(formData.get("email") ?? "").trim().toLowerCase();
   const phoneInput = String(formData.get("phone") ?? "").trim();
   const consentInput = String(formData.get("marketingConsent") ?? "unknown");
+  const consentConfirmed = formData.get("consentConfirmed") === "on";
   const email = emailInput || null;
   const phone = phoneInput || null;
 
@@ -22,6 +23,7 @@ export async function createCustomer(formData: FormData) {
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Enter a valid email address.");
   if (phone && !/^\+[1-9]\d{7,14}$/.test(phone)) throw new Error("Use international phone format, for example +14155550123.");
   if (!allowedConsent.has(consentInput)) throw new Error("Invalid consent status.");
+  if (consentInput === "granted" && !consentConfirmed) throw new Error("Confirm that explicit marketing permission has been documented before recording an opt-in.");
 
   const [account] = await query<{ id: string; primary_organization_id: string | null }>`
     SELECT id, primary_organization_id FROM app_users WHERE auth_subject = ${session.user.id} LIMIT 1
@@ -56,7 +58,7 @@ export async function createCustomer(formData: FormData) {
     await client.query(
       `INSERT INTO audit_logs (organization_id, actor_user_id, action, target_type, target_id, outcome, metadata)
        VALUES ($1, $2, 'customer.created', 'customer', $3, 'success', $4::jsonb)`,
-      [account.primary_organization_id, account.id, inserted.rows[0].id, JSON.stringify({ source: "manual_entry", consent: consentInput })]
+      [account.primary_organization_id, account.id, inserted.rows[0].id, JSON.stringify({ source: "manual_entry", consent: consentInput, consent_confirmed_by_operator: consentConfirmed })]
     );
     return "created";
   });
