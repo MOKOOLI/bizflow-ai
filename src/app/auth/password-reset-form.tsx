@@ -23,11 +23,13 @@ export function PasswordResetForm() {
     setMessage("");
     try {
       if (step === "request") {
-        await authClient.forgetPassword.emailOtp({ email });
+        const { error: requestError } = await authClient.forgetPassword.emailOtp({ email });
+        if (requestError) throw requestError;
         setStep("reset");
         setMessage("If an account exists for this address, a password reset code has been sent.");
       } else {
-        await authClient.emailOtp.resetPassword({ email, otp, password });
+        const { error: resetError } = await authClient.emailOtp.resetPassword({ email, otp, password });
+        if (resetError) throw resetError;
         router.replace("/auth/sign-in?password-reset=1");
         router.refresh();
       }
