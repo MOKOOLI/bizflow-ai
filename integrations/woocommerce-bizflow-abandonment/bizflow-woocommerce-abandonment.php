@@ -149,7 +149,10 @@ final class BizFlow_WooCommerce_Abandonment {
             $email = sanitize_email(WC()->customer->get_billing_email());
         }
 
-        $customer_id = WC()->session ? absint(WC()->session->get('customer_id')) : 0;
+        $customer_id = get_current_user_id();
+        if (!$customer_id && WC()->session) {
+            $customer_id = absint(WC()->session->get('customer_id'));
+        }
         $cart_hash = WC()->cart->get_cart_hash();
         $total = wc_format_decimal(WC()->cart->get_total('edit'), 4);
         $currency = strtoupper(get_woocommerce_currency());
