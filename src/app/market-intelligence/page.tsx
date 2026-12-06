@@ -11,6 +11,7 @@ import MarketWatchlist from "./market-watchlist";
 import MarketSignalMonitor from "./market-signal-monitor";
 import BusinessActionPlanner from "./business-action-planner";
 import OpportunityThreatEngine from "./opportunity-threat-engine";
+import RevenueOutcomesTracker from "./revenue-outcomes-tracker";
 
 export const dynamic = "force-dynamic";
 
@@ -56,6 +57,7 @@ export default async function MarketIntelligencePage() {
         <MarketSignalMonitor />
         <BusinessActionPlanner />
         <OpportunityThreatEngine />
+        <RevenueOutcomesTracker />
 
         <section className="surface mb-5 rounded-2xl p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
