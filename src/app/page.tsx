@@ -1,3 +1,4 @@
+import { auth } from "@/lib/auth/server";
 import {
   Activity, ArrowDownRight, ArrowUpRight, Bot, ChevronDown, CircleHelp,
   Clock3, Command, CreditCard, LayoutDashboard, LifeBuoy, Plug,
@@ -31,7 +32,11 @@ const bars = [34, 48, 41, 58, 52, 72, 63, 81, 69, 88, 76, 96, 83, 72, 91, 100, 8
 const todayLabel = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(new Date());
 const currentYear = new Date().getFullYear();
 
-export default function Home() {
+export const dynamic = "force-dynamic";
+
+export default async function Home() {
+  const { data: session } = await auth.getSession();
+  const displayName = session?.user?.name || session?.user?.email?.split("@")[0] || "there";
   return (
     <main className="min-h-screen">
       <div className="mx-auto flex min-h-screen max-w-[1600px]">
@@ -79,7 +84,7 @@ export default function Home() {
             </div>
             <div className="mt-5 flex items-center gap-3 border-t border-white/[0.07] pt-5">
               <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-teal-300 to-cyan-700 text-[10px] font-bold text-slate-950">JD</div>
-              <div className="min-w-0 flex-1"><div className="text-xs font-medium text-slate-200">Jordan Davis</div><div className="text-[10px] text-slate-500">Workspace owner</div></div>
+              <div className="min-w-0 flex-1"><div className="text-xs font-medium text-slate-200">{displayName}</div><div className="text-[10px] text-slate-500">Signed-in account</div></div>
               <MoreHorizontal size={16} className="text-slate-500" />
             </div>
           </div>
@@ -89,7 +94,7 @@ export default function Home() {
           <header className="mb-9 flex flex-wrap items-center justify-between gap-4">
             <div>
               <div className="eyebrow mb-2">{todayLabel.toUpperCase()}</div>
-              <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-[30px]">Good morning, Jordan <span className="text-2xl">✦</span></h1>
+              <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-[30px]">Good morning, {displayName} <span className="text-2xl">✦</span></h1>
               <p className="mt-1.5 text-xs text-slate-500 sm:text-sm">Here’s what’s happening across your revenue engine.</p>
             </div>
             <div className="flex items-center gap-2">
