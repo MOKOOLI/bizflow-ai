@@ -206,7 +206,7 @@ export async function POST(request: Request, context: RouteContext) {
                updated_at = now()`,
             [
               organizationId, connectionId, customerId, inserted.rows[0].id, externalOrderId,
-              orderStatus, currency, asMoney(payload.total), asMoney(payload.total ? payload.total : null),
+              orderStatus, currency, asMoney(payload.total), asMoney(payload.subtotal),
               asMoney(payload.total_tax), asMoney(payload.shipping_total), asMoney(payload.discount_total),
               placedAt, sourceUpdatedAt
             ]
