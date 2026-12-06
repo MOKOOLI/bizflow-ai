@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { useState } from "react";
+import type { FormEvent } from "react";
 import { ExternalLink, LoaderCircle, Search, RadioTower } from "lucide-react";
 
 type Article = {
@@ -112,7 +113,7 @@ export default function MarketSignalSearch() {
             </div>
           ) : (
             <div className="space-y-2">
-              {result.articles.map((article, index) => (
+              {result.articles.map((article) => (
                 <article key={article.url} className="rounded-xl border border-white/[0.07] bg-white/[0.018] p-3.5 sm:p-4">
                   <div className="flex flex-wrap items-center gap-2 text-[9px] text-slate-500">
                     <span className="font-semibold uppercase tracking-wider text-cyan-200">{article.source}</span>
