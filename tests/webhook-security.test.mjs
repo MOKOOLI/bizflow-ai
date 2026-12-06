@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 import test from "node:test";
 import { stripSensitiveWebhookFields } from "../src/lib/integrations/webhook-payload.ts";
 import { verifyWebhookSignature } from "../src/lib/integrations/crypto.ts";
+import { normalizeExternalCustomerId } from "../src/lib/integrations/customer-identity.ts";
 
 test("removes customer PII recursively while retaining useful event facts", () => {
   const cleaned = stripSensitiveWebhookFields({
@@ -39,4 +40,14 @@ test("accepts the exact WooCommerce adapter signature header format", () => {
   assert.equal(verifyWebhookSignature(secret, rawBody, digest), true);
   assert.equal(verifyWebhookSignature(secret, rawBody + " ", `sha256=${digest}`), false);
   assert.equal(verifyWebhookSignature(secret, rawBody, "sha256=not-a-signature"), false);
+});
+
+
+test("does not treat WooCommerce guest customer ID zero as a shared identity", () => {
+  assert.equal(normalizeExternalCustomerId(0), null);
+  assert.equal(normalizeExternalCustomerId("0"), null);
+  assert.equal(normalizeExternalCustomerId(" 0 "), null);
+  assert.equal(normalizeExternalCustomerId(null), null);
+  assert.equal(normalizeExternalCustomerId(42), "42");
+  assert.equal(normalizeExternalCustomerId("customer-42"), "customer-42");
 });
