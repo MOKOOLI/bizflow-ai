@@ -55,7 +55,9 @@ if (productionHosts.has(endpoint.hostname.toLowerCase())) {
   process.exit(2);
 }
 
-if (!/^\\/api\\/webhooks\\/commerce\\/[0-9a-f-]{36}\\/[0-9a-f-]{36}$/i.test(endpoint.pathname)) {
+const pathParts = endpoint.pathname.split("/");
+const uuidPattern = /^[0-9a-f-]{36}$/i;
+if (pathParts.length !== 6 || pathParts[1] !== "api" || pathParts[2] !== "webhooks" || pathParts[3] !== "commerce" || !uuidPattern.test(pathParts[4]) || !uuidPattern.test(pathParts[5])) {
   console.error("Safety stop: URL path must be the BizFlow commerce webhook endpoint with UUID identifiers.");
   process.exit(2);
 }
