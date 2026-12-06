@@ -29,12 +29,14 @@ test("removes customer PII recursively while retaining useful event facts", () =
   });
 });
 
-test("supports WooCommerce base64 HMAC signatures over the exact raw body", () => {
+test("accepts the exact WooCommerce adapter signature header format", () => {
   const secret = "test-webhook-secret";
-  const rawBody = '{"id":842,"status":"processing"}';
-  const signature = createHmac("sha256", secret).update(rawBody, "utf8").digest("base64");
+  const rawBody = '{"event_type":"checkout.abandoned","checkout_id":"wc_test_123"}';
+  const digest = createHmac("sha256", secret).update(rawBody, "utf8").digest("base64");
 
-  assert.equal(verifyWebhookSignature(secret, rawBody, signature), true);
-  assert.equal(verifyWebhookSignature(secret, rawBody + " ", signature), false);
-  assert.equal(verifyWebhookSignature(secret, rawBody, "not-a-signature"), false);
+  // The companion WordPress adapter sends this prefix in X-BizFlow-Signature.
+  assert.equal(verifyWebhookSignature(secret, rawBody, `sha256=${digest}`), true);
+  assert.equal(verifyWebhookSignature(secret, rawBody, digest), true);
+  assert.equal(verifyWebhookSignature(secret, rawBody + " ", `sha256=${digest}`), false);
+  assert.equal(verifyWebhookSignature(secret, rawBody, "sha256=not-a-signature"), false);
 });
