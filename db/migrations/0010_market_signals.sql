@@ -49,3 +49,33 @@ CREATE POLICY tenant_isolation ON market_signals
         AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid
     )
   );
+
+
+-- A workspace-wide cooldown prevents repeated manual refreshes from overloading
+-- the upstream provider or exhausting serverless execution time.
+CREATE TABLE IF NOT EXISTS market_signal_refreshes (
+  organization_id uuid PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+  last_started_at timestamptz NOT NULL DEFAULT now(),
+  started_by uuid REFERENCES app_users(id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE market_signal_refreshes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE market_signal_refreshes FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON market_signal_refreshes
+  USING (
+    organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+    AND EXISTS (
+      SELECT 1 FROM organization_memberships m
+      WHERE m.organization_id = market_signal_refreshes.organization_id
+        AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid
+    )
+  )
+  WITH CHECK (
+    organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+    AND EXISTS (
+      SELECT 1 FROM organization_memberships m
+      WHERE m.organization_id = market_signal_refreshes.organization_id
+        AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid
+    )
+  );
