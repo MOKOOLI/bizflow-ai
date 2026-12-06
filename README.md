@@ -52,8 +52,11 @@ See [.env.example](.env.example). Never commit real credentials.
 - [x] Initial tenant-scoped schema migration drafted (`db/migrations/0001_initial_schema.sql`)
 - [ ] Provision Neon database, apply migration, and add tested server-side DB access
 - [ ] Authentication and organization membership
-- [ ] First commerce integration (select Shopify or WooCommerce after pilot validation)
-- [ ] Event ingestion and idempotent workflow execution
+- [x] Signed WooCommerce / generic HMAC webhook event intake
+- [ ] Shopify app OAuth and app-secret webhook verification
+- [ ] Canonical order/customer payload normalization
+- [x] Signed webhook event ingestion with idempotent event IDs
+- [ ] Canonical event processing and durable workflow execution
 - [ ] Approval queue and auditable outbound actions
 - [ ] Revenue attribution and usage metering
 - [ ] Billing and production hardening
