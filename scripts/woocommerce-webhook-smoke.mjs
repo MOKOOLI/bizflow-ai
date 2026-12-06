@@ -85,7 +85,7 @@ const rawBody = JSON.stringify({
 
 function signature(body) {
   const digest = createHmac("sha256", secret).update(body, "utf8").digest("base64");
-  return `sha256=${digest}`;
+  return digest;
 }
 
 async function send(sig) {
