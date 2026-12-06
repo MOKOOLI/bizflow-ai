@@ -165,7 +165,7 @@ test("smoke helper refuses unsafe targets before making a network request", () =
     BIZFLOW_WEBHOOK_STAGING_HOST: "bizflow-ai-ai-bio1.vercel.app",
   });
   assert.equal(production.status, 2);
-  assert.match(production.stderr, /canonical production hostname/);
+  assert.match(production.stderr, /canonical production host/);
 
   const hostMismatch = run(`https://other.example.test${validPath}`);
   assert.equal(hostMismatch.status, 2);
