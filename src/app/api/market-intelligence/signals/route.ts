@@ -217,6 +217,18 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const canRefresh = await withTenant(workspace.userId, workspace.organizationId, async (client) => {
+      const membership = await client.query<{ role: string }>(
+        "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2 LIMIT 1",
+        [workspace.organizationId, workspace.userId]
+      );
+      return Boolean(membership.rows[0] && membership.rows[0].role !== "viewer");
+    });
+
+    if (!canRefresh) {
+      return NextResponse.json({ error: "Your workspace role cannot start a market signal refresh." }, { status: 403 });
+    }
+
     const watchTerms = await withTenant(workspace.userId, workspace.organizationId, async (client) => {
       const result = await client.query<WatchTerm>(
         `SELECT id, term
