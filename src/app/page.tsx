@@ -28,6 +28,8 @@ const activities = [
 ];
 
 const bars = [34, 48, 41, 58, 52, 72, 63, 81, 69, 88, 76, 96, 83, 72, 91, 100, 86, 94, 78, 88, 70, 82, 91, 97];
+const todayLabel = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(new Date());
+const currentYear = new Date().getFullYear();
 
 export default function Home() {
   return (
@@ -86,7 +88,7 @@ export default function Home() {
         <section className="min-w-0 flex-1 px-5 py-6 sm:px-8 lg:px-10 lg:py-8">
           <header className="mb-9 flex flex-wrap items-center justify-between gap-4">
             <div>
-              <div className="eyebrow mb-2">MONDAY, OCTOBER 21, 2025</div>
+              <div className="eyebrow mb-2">{todayLabel.toUpperCase()}</div>
               <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-[30px]">Good morning, Jordan <span className="text-2xl">✦</span></h1>
               <p className="mt-1.5 text-xs text-slate-500 sm:text-sm">Here’s what’s happening across your revenue engine.</p>
             </div>
@@ -108,7 +110,7 @@ export default function Home() {
               return <article key={item.label} className="surface rounded-2xl p-4 sm:p-5">
                 <div className="mb-5 flex items-center justify-between"><span className="text-[11px] text-slate-400">{item.label}</span><span className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.06] bg-white/[0.025] text-emerald-200"><Icon size={15}/></span></div>
                 <div className="text-[26px] font-semibold tracking-tight text-white">{item.value}</div>
-                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px]"><span className={item.positive ? "flex items-center gap-0.5 text-emerald-300" : "text-amber-300"}>{item.positive && <ArrowUpRight size={11}/ >}{item.change}</span><span className="text-slate-600">{item.note}</span></div>
+                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px]"><span className={item.positive ? "flex items-center gap-0.5 text-emerald-300" : "text-amber-300"}>{item.positive && <ArrowUpRight size={11} />}{item.change}</span><span className="text-slate-600">{item.note}</span></div>
               </article>;
             })}
           </div>
@@ -164,7 +166,7 @@ export default function Home() {
             </article>
           </div>
 
-          <footer className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-5 text-[9px] text-slate-600"><span>© 2025 BizFlow AI. Built for measurable growth.</span><span className="flex items-center gap-3"><span>Privacy</span><span>Terms</span><span>System status</span></span></footer>
+          <footer className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-5 text-[9px] text-slate-600"><span>© {currentYear} BizFlow AI. Built for measurable growth.</span><span className="flex items-center gap-3"><span>Privacy</span><span>Terms</span><span>System status</span></span></footer>
         </section>
       </div>
     </main>
