@@ -206,7 +206,7 @@ test("smoke helper completes valid, duplicate, and invalid-signature checks agai
       const signature = request.headers["x-wc-webhook-signature"];
       const deliveryId = request.headers["x-wc-webhook-delivery-id"];
       const nativeHeadersPresent =
-        request.headers["x-wc-webhook-source"] === "http://127.0.0.1/" &&
+        request.headers["x-wc-webhook-source"] === `http://127.0.0.1:${address.port}/` &&
         request.headers["x-wc-webhook-topic"] === "order.created" &&
         request.headers["x-wc-webhook-resource"] === "order" &&
         request.headers["x-wc-webhook-event"] === "created" &&
