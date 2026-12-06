@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { auth } from "@/lib/auth/server";
 import { query } from "@/lib/db";
+import MarketSignalSearch from "./market-signal-search";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +46,8 @@ export default async function MarketIntelligencePage() {
             <span className="h-1.5 w-1.5 rounded-full bg-amber-300" /> ILLUSTRATIVE DEMO DATA
           </div>
         </header>
+
+        <MarketSignalSearch />
 
         <section className="surface mb-5 rounded-2xl p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
