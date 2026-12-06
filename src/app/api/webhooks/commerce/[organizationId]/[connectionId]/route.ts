@@ -38,8 +38,51 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ error: "Unknown webhook endpoint" }, { status: 404 });
   }
 
-  const rawBody = await request.text();
-  if (!rawBody || Buffer.byteLength(rawBody, "utf8") > 512 * 1024) {
+  const maxBodyBytes = 512 * 1024;
+  const declaredLength = Number(request.headers.get("content-length") || 0);
+  if (Number.isFinite(declaredLength) && declaredLength > maxBodyBytes) {
+    return NextResponse.json({ error: "Invalid or oversized payload" }, { status: 413 });
+  }
+
+  // Read incrementally and stop as soon as the cap is exceeded. request.text()
+  // buffers the entire body before checking its size, which is too late to
+  // protect this public webhook endpoint from oversized requests.
+  let rawBody = "";
+  const reader = request.body?.getReader();
+  if (reader) {
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBodyBytes) {
+          await reader.cancel();
+          return NextResponse.json({ error: "Invalid or oversized payload" }, { status: 413 });
+        }
+        chunks.push(value);
+      }
+    } catch {
+      return NextResponse.json({ error: "Unable to read webhook payload" }, { status: 400 });
+    } finally {
+      reader.releaseLock();
+    }
+
+    const bytes = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    try {
+      rawBody = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      return NextResponse.json({ error: "Webhook payload is not valid UTF-8" }, { status: 400 });
+    }
+  }
+
+  if (!rawBody) {
     return NextResponse.json({ error: "Invalid or oversized payload" }, { status: 413 });
   }
 
