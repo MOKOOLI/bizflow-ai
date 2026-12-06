@@ -379,16 +379,18 @@ final class BizFlow_WooCommerce_Abandonment {
     public static function sanitize_settings($input) {
         $input = is_array($input) ? $input : array();
         $endpoint = isset($input['endpoint']) ? esc_url_raw(trim($input['endpoint'])) : '';
-        $secret = isset($input['secret']) ? trim((string) $input['secret']) : '';
+        $submitted_secret = isset($input['secret']) ? trim((string) $input['secret']) : '';
+        $existing = self::settings();
+        $secret = $submitted_secret !== '' ? $submitted_secret : (string) $existing['secret'];
         $minutes = isset($input['inactivity_minutes']) ? absint($input['inactivity_minutes']) : 30;
 
         if ($endpoint && (!wp_http_validate_url($endpoint) || strtolower((string) wp_parse_url($endpoint, PHP_URL_SCHEME)) !== 'https')) {
             add_settings_error(self::OPTION, 'invalid_endpoint', __('The BizFlow endpoint must be a valid HTTPS URL.', 'bizflow-woocommerce'));
             $endpoint = '';
         }
-        if ($secret && strlen($secret) < 32) {
+        if ($submitted_secret !== '' && strlen($submitted_secret) < 32) {
             add_settings_error(self::OPTION, 'invalid_secret', __('The signing secret appears too short. Copy the full secret from BizFlow.', 'bizflow-woocommerce'));
-            $secret = '';
+            $secret = (string) $existing['secret'];
         }
 
         return array(
@@ -422,7 +424,7 @@ final class BizFlow_WooCommerce_Abandonment {
                     </tr>
                     <tr>
                         <th scope="row"><label for="bizflow-secret"><?php esc_html_e('Webhook signing secret', 'bizflow-woocommerce'); ?></label></th>
-                        <td><input id="bizflow-secret" class="regular-text" type="password" autocomplete="new-password" name="<?php echo esc_attr(self::OPTION); ?>[secret]" value="<?php echo esc_attr($settings['secret']); ?>" required /><p class="description"><?php esc_html_e('Stored in WordPress options and used only on the server. Never paste this secret into storefront JavaScript.', 'bizflow-woocommerce'); ?></p></td>
+                        <td><input id="bizflow-secret" class="regular-text" type="password" autocomplete="new-password" name="<?php echo esc_attr(self::OPTION); ?>[secret]" value="" placeholder="<?php echo esc_attr($settings['secret'] !== '' ? __('Configured — leave blank to keep current secret', 'bizflow-woocommerce') : __('Paste the BizFlow signing secret', 'bizflow-woocommerce')); ?>" <?php echo $settings['secret'] === '' ? 'required' : ''; ?> /><p class="description"><?php esc_html_e('The saved secret is never displayed here. Leave this field blank to keep it, or enter a new secret to rotate it. It is stored in WordPress options and used only on the server.', 'bizflow-woocommerce'); ?></p></td>
                     </tr>
                     <tr>
                         <th scope="row"><label for="bizflow-minutes"><?php esc_html_e('Inactivity threshold (minutes)', 'bizflow-woocommerce'); ?></label></th>
