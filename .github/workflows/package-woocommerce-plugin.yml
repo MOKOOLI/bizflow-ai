@@ -1,0 +1,43 @@
+name: Package WooCommerce plugin
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "integrations/woocommerce-bizflow-abandonment/**"
+      - ".github/workflows/package-woocommerce-plugin.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Validate and package plugin
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate plugin files
+        run: |
+          test -f integrations/woocommerce-bizflow-abandonment/bizflow-woocommerce-abandonment.php
+          test -f integrations/woocommerce-bizflow-abandonment/README.md
+          php -l integrations/woocommerce-bizflow-abandonment/bizflow-woocommerce-abandonment.php
+
+      - name: Build installable ZIP
+        run: |
+          mkdir -p dist
+          cp -R integrations/woocommerce-bizflow-abandonment dist/bizflow-woocommerce-abandonment
+          cd dist
+          zip -qr ../bizflow-woocommerce-abandonment.zip bizflow-woocommerce-abandonment
+          unzip -l ../bizflow-woocommerce-abandonment.zip
+
+      - name: Upload installable plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: bizflow-woocommerce-abandonment
+          path: bizflow-woocommerce-abandonment.zip
+          if-no-files-found: error
+          retention-days: 14
