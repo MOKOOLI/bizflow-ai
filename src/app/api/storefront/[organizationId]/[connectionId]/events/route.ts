@@ -153,8 +153,6 @@ export async function POST(request: Request, context: Context) {
 
       const safePayload = {
         checkout_id: checkoutId,
-        customer_id: externalCustomerId,
-        email: customerEmail,
         total: amount,
         currency,
         page_url: safeText(body.page_url, 500),
