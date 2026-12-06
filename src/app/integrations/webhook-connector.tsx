@@ -67,9 +67,11 @@ export function WebhookConnector() {
         <div><div className="mb-2 text-[10px] font-medium uppercase tracking-wider text-slate-500">Storefront tracking key · one-time display</div><div className="flex gap-2"><code className="min-w-0 flex-1 break-all rounded-lg border border-white/[0.08] bg-black/20 px-3 py-3 text-[10px] text-emerald-200">{created.trackingToken}</code><button type="button" onClick={()=>copy("tracking",created.trackingToken)} className="rounded-lg border border-white/10 px-3 text-slate-400 hover:text-white" aria-label="Copy tracking key">{copied === "tracking" ? <Check size={14}/> : <Copy size={14}/>}</button></div></div>
         <div><div className="mb-2 text-[10px] font-medium uppercase tracking-wider text-slate-500">Storefront SDK</div><pre className="overflow-x-auto rounded-lg border border-white/[0.08] bg-black/20 p-3 text-[10px] leading-5 text-slate-300">{`<script src="https://bizflow-ai-ai-bio1.vercel.app/bizflow.js" defer></script>
 <script>
+window.addEventListener("load", function () {
 BizFlow.init({
   endpoint: "${created.webhookUrl.replace("/api/webhooks/commerce/", "/api/storefront/")}/events",
   trackingKey: "${created.trackingToken}"
+});
 });
 </script>`}</pre><p className="mt-2 text-[10px] leading-5 text-slate-500">Load the SDK, initialize it with the event endpoint and tracking key, then call trackAbandonedCheckout only when your cart platform confirms abandonment.</p></div>
         <div className="flex items-start gap-2 text-[10px] leading-5 text-amber-200/80"><LockKeyhole size={13} className="mt-0.5 shrink-0"/> Store both credentials securely. The tracking key is a restricted public credential, not an admin secret. Never reuse the signing secret as a tracking key.</div>
