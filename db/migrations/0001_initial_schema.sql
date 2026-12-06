@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS customers (
   last_seen_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  FOREIGN KEY (store_connection_id, organization_id) REFERENCES store_connections(id, organization_id) ON DELETE SET NULL,
+  FOREIGN KEY (store_connection_id, organization_id) REFERENCES store_connections(id, organization_id) ON DELETE SET NULL (store_connection_id),
   UNIQUE (id, organization_id)
 );
 
@@ -85,7 +85,7 @@ CREATE TABLE IF NOT EXISTS commerce_events (
   processing_status text NOT NULL DEFAULT 'received' CHECK (processing_status IN ('received', 'processing', 'processed', 'ignored', 'failed')),
   processing_error text,
   FOREIGN KEY (store_connection_id, organization_id) REFERENCES store_connections(id, organization_id) ON DELETE CASCADE,
-  FOREIGN KEY (customer_id, organization_id) REFERENCES customers(id, organization_id) ON DELETE SET NULL,
+  FOREIGN KEY (customer_id, organization_id) REFERENCES customers(id, organization_id) ON DELETE SET NULL (customer_id),
   UNIQUE (store_connection_id, provider_event_id),
   UNIQUE (id, organization_id)
 );
@@ -130,7 +130,7 @@ CREATE TABLE IF NOT EXISTS workflow_executions (
   created_at timestamptz NOT NULL DEFAULT now(),
   FOREIGN KEY (workflow_id, organization_id) REFERENCES workflows(id, organization_id) ON DELETE CASCADE,
   FOREIGN KEY (customer_id, organization_id) REFERENCES customers(id, organization_id) ON DELETE SET NULL,
-  FOREIGN KEY (source_event_id, organization_id) REFERENCES commerce_events(id, organization_id) ON DELETE SET NULL,
+  FOREIGN KEY (source_event_id, organization_id) REFERENCES commerce_events(id, organization_id) ON DELETE SET NULL (source_event_id),
   UNIQUE (organization_id, idempotency_key),
   UNIQUE (id, organization_id)
 );
@@ -177,7 +177,7 @@ DECLARE
   table_name text;
 BEGIN
   FOREACH table_name IN ARRAY ARRAY[
-    'organizations', 'organization_memberships', 'store_connections',
+    'organization_memberships', 'store_connections',
     'customers', 'commerce_events', 'workflows', 'workflow_executions',
     'approval_requests', 'audit_logs'
   ] LOOP
