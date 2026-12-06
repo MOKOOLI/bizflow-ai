@@ -12,6 +12,7 @@ const nav = [
   { label: "Overview", icon: LayoutDashboard, active: true },
   { label: "Customers", icon: Users, href: "/customers" },
   { label: "Automations", icon: Workflow, href: "/automations" },
+  { label: "Event ledger", icon: Activity, href: "/events" },
   { label: "AI assistant", icon: Bot, tag: "BETA" },
   { label: "Integrations", icon: Plug }
 ];
