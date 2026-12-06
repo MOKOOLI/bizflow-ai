@@ -100,3 +100,24 @@ test("storefront email identity matching is scoped to the originating store", ()
   );
   assert.match(route, /\[organizationId, connectionId, customerEmail\]/);
 });
+
+
+test("records privacy-safe aggregate webhook delivery diagnostics", () => {
+  const route = readFileSync(
+    new URL("../src/app/api/webhooks/commerce/[organizationId]/[connectionId]/route.ts", import.meta.url),
+    "utf8"
+  );
+  const migration = readFileSync(
+    new URL("../db/migrations/0014_webhook_delivery_observability.sql", import.meta.url),
+    "utf8"
+  );
+
+  assert.match(route, /invalid_signature_count = invalid_signature_count \+ 1/);
+  assert.match(route, /last_invalid_signature_at = now\(\)/);
+  assert.match(route, /duplicate_delivery_count = duplicate_delivery_count \+ 1/);
+  assert.match(route, /last_duplicate_delivery_at = now\(\)/);
+  assert.match(route, /if \(!verifyWebhookSignature\(secret, rawBody, signature\)\)/);
+  assert.match(migration, /invalid_signature_count bigint NOT NULL DEFAULT 0/);
+  assert.match(migration, /duplicate_delivery_count bigint NOT NULL DEFAULT 0/);
+  assert.doesNotMatch(route, /request\.headers\.get\(["']x-forwarded-for["']\)/);
+});
