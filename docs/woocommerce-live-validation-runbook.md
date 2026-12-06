@@ -11,6 +11,33 @@ This runbook verifies a merchant-owned **test store** against BizFlow's signed w
 - Use synthetic customer details and a low-value test order. Do not use a real customer's personal information.
 - Keep outbound messaging disabled. BizFlow's current connector does not send recovery messages.
 
+## Automated synthetic smoke test
+
+The repository includes `scripts/woocommerce-webhook-smoke.mjs`, a dependency-free Node.js helper that sends a synthetic order, replays the same delivery ID, and checks an invalid signature. It is an optional shortcut for the first three cases in the matrix; it does not replace testing WooCommerce's own delivery behavior or dashboard verification.
+
+Run it only against a dedicated staging connection. Keep the signing secret in your local shell or secret manager; never paste it into chat or commit it to the repository.
+
+Required environment variables:
+
+- `BIZFLOW_WEBHOOK_URL`: full BizFlow staging webhook endpoint.
+- `BIZFLOW_WEBHOOK_SECRET`: that connection's signing secret.
+- `BIZFLOW_WEBHOOK_ENV=staging`.
+- `BIZFLOW_WEBHOOK_STAGING_HOST`: exact hostname from the endpoint URL, without scheme or path.
+- `BIZFLOW_WEBHOOK_SMOKE_TEST=1`: explicit execution confirmation.
+
+Example (macOS/Linux shell; replace placeholders locally):
+
+```sh
+export BIZFLOW_WEBHOOK_URL='https://<staging-host>/api/webhooks/commerce/<organization-uuid>/<connection-uuid>'
+export BIZFLOW_WEBHOOK_SECRET='<local-staging-secret>'
+export BIZFLOW_WEBHOOK_ENV='staging'
+export BIZFLOW_WEBHOOK_STAGING_HOST='<staging-host>'
+export BIZFLOW_WEBHOOK_SMOKE_TEST='1'
+node scripts/woocommerce-webhook-smoke.mjs
+```
+
+The helper rejects the canonical production hostname, requires an exact staging-host match, requires HTTPS (except localhost), and validates the endpoint path. It prints only pass/fail summaries and HTTP status codes. Unset the variables after the run. Do not run this against a merchant's production connection.
+
 ## Test matrix
 
 | Case | Action in the test store | Expected result |

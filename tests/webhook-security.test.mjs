@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import test from "node:test";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { stripSensitiveWebhookFields } from "../src/lib/integrations/webhook-payload.ts";
 import { verifyWebhookSignature } from "../src/lib/integrations/crypto.ts";
@@ -120,4 +121,63 @@ test("records privacy-safe aggregate webhook delivery diagnostics", () => {
   assert.match(migration, /invalid_signature_count bigint NOT NULL DEFAULT 0/);
   assert.match(migration, /duplicate_delivery_count bigint NOT NULL DEFAULT 0/);
   assert.doesNotMatch(route, /request\.headers\.get\(["']x-forwarded-for["']\)/);
+});
+
+
+test("staging smoke test requires an explicit host allowlist and blocks production", () => {
+  const script = readFileSync(
+    new URL("../scripts/woocommerce-webhook-smoke.mjs", import.meta.url),
+    "utf8"
+  );
+
+  assert.match(script, /BIZFLOW_WEBHOOK_ENV/);
+  assert.match(script, /BIZFLOW_WEBHOOK_SMOKE_TEST/);
+  assert.match(script, /BIZFLOW_WEBHOOK_STAGING_HOST/);
+  assert.match(script, /endpoint\.hostname\.toLowerCase\(\) !== expectedStagingHost/);
+  assert.match(script, /productionHosts\.has\(endpoint\.hostname\.toLowerCase\(\)\)/);
+  assert.match(script, /AbortSignal\.timeout\(15_000\)/);
+  assert.doesNotMatch(script, /console\.(?:log|error)\([^\n]*(?:secret|rawBody|endpoint\.href)/i);
+});
+
+
+test("smoke helper refuses unsafe targets before making a network request", () => {
+  const scriptPath = new URL("../scripts/woocommerce-webhook-smoke.mjs", import.meta.url);
+  const baseEnv = {
+    ...process.env,
+    BIZFLOW_WEBHOOK_SECRET: "synthetic-test-secret",
+    BIZFLOW_WEBHOOK_ENV: "staging",
+    BIZFLOW_WEBHOOK_STAGING_HOST: "staging.example.test",
+    BIZFLOW_WEBHOOK_SMOKE_TEST: "1",
+  };
+  const run = (url, overrides = {}) => spawnSync(
+    process.execPath,
+    [scriptPath.pathname],
+    {
+      encoding: "utf8",
+      env: { ...baseEnv, BIZFLOW_WEBHOOK_URL: url, ...overrides },
+      timeout: 5_000,
+    }
+  );
+
+  const validPath = "/api/webhooks/commerce/123e4567-e89b-12d3-a456-426614174000/123e4567-e89b-12d3-a456-426614174001";
+
+  const production = run(`https://bizflow-ai-ai-bio1.vercel.app${validPath}`, {
+    BIZFLOW_WEBHOOK_STAGING_HOST: "bizflow-ai-ai-bio1.vercel.app",
+  });
+  assert.equal(production.status, 2);
+  assert.match(production.stderr, /canonical production host/);
+
+  const hostMismatch = run(`https://other.example.test${validPath}`);
+  assert.equal(hostMismatch.status, 2);
+  assert.match(hostMismatch.stderr, /exactly match BIZFLOW_WEBHOOK_STAGING_HOST/);
+
+  const badPath = run("https://staging.example.test/api/not-a-webhook");
+  assert.equal(badPath.status, 2);
+  assert.match(badPath.stderr, /URL path must be the BizFlow commerce webhook endpoint/);
+
+  const wrongEnvironment = run(`https://staging.example.test${validPath}`, {
+    BIZFLOW_WEBHOOK_ENV: "production",
+  });
+  assert.equal(wrongEnvironment.status, 2);
+  assert.match(wrongEnvironment.stderr, /must be exactly 'staging'/);
 });
