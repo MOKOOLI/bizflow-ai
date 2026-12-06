@@ -19,6 +19,7 @@ final class BizFlow_WooCommerce_Abandonment {
     const VERSION = '0.1.0';
     const OPTION = 'bizflow_wc_abandonment_settings';
     const CRON_HOOK = 'bizflow_wc_check_abandoned_checkout';
+    const CLEANUP_HOOK = 'bizflow_wc_cleanup_abandoned_checkouts';
     const DB_VERSION_OPTION = 'bizflow_wc_abandonment_db_version';
 
     public static function init() {
@@ -29,10 +30,18 @@ final class BizFlow_WooCommerce_Abandonment {
 
     public static function activate() {
         self::create_table();
+        if (!wp_next_scheduled(self::CLEANUP_HOOK)) {
+            wp_schedule_event(time() + HOUR_IN_SECONDS, 'daily', self::CLEANUP_HOOK);
+        }
         update_option(self::DB_VERSION_OPTION, self::VERSION);
     }
 
     public static function deactivate() {
+        $cleanup = wp_next_scheduled(self::CLEANUP_HOOK);
+        while ($cleanup) {
+            wp_unschedule_event($cleanup, self::CLEANUP_HOOK);
+            $cleanup = wp_next_scheduled(self::CLEANUP_HOOK);
+        }
         $timestamp = wp_next_scheduled(self::CRON_HOOK);
         while ($timestamp) {
             wp_unschedule_event($timestamp, self::CRON_HOOK);
@@ -62,6 +71,7 @@ final class BizFlow_WooCommerce_Abandonment {
             last_activity datetime NOT NULL,
             completed_at datetime NULL,
             sent_at datetime NULL,
+            delivery_attempts smallint(5) unsigned NOT NULL DEFAULT 0,
             created_at datetime NOT NULL,
             updated_at datetime NOT NULL,
             PRIMARY KEY  (id),
@@ -82,6 +92,7 @@ final class BizFlow_WooCommerce_Abandonment {
         add_action('woocommerce_store_api_checkout_order_processed', array(__CLASS__, 'mark_store_api_order_completed'), 20, 1);
         add_action('woocommerce_payment_complete', array(__CLASS__, 'mark_order_by_email'), 20, 1);
         add_action(self::CRON_HOOK, array(__CLASS__, 'check_abandoned_checkout'), 10, 1);
+        add_action(self::CLEANUP_HOOK, array(__CLASS__, 'cleanup_old_records'));
 
         add_action('admin_menu', array(__CLASS__, 'admin_menu'));
         add_action('admin_init', array(__CLASS__, 'register_settings'));
@@ -159,6 +170,7 @@ final class BizFlow_WooCommerce_Abandonment {
                     last_activity = VALUES(last_activity),
                     completed_at = NULL,
                     sent_at = NULL,
+                    delivery_attempts = 0,
                     updated_at = VALUES(updated_at)",
                 $session_hash,
                 $checkout_id,
@@ -246,7 +258,7 @@ final class BizFlow_WooCommerce_Abandonment {
             $wpdb->prepare("SELECT * FROM " . self::table_name() . " WHERE session_hash = %s LIMIT 1", $session_hash),
             ARRAY_A
         );
-        if (!$row || $row['completed_at'] || $row['sent_at']) {
+        if (!$row || $row['completed_at'] || $row['sent_at'] || (int) $row['delivery_attempts'] >= 5) {
             return;
         }
 
@@ -284,7 +296,7 @@ final class BizFlow_WooCommerce_Abandonment {
             'headers' => array(
                 'Content-Type' => 'application/json',
                 'X-BizFlow-Signature' => 'sha256=' . $signature,
-                'X-WC-Webhook-Delivery-ID' => 'bizflow-' . $row['checkout_id'],
+                'X-WC-Webhook-Delivery-ID' => 'bizflow-' . $row['checkout_id'] . '-' . (string) $last_activity,
                 'X-WC-Webhook-Topic' => 'checkout.abandoned',
                 'User-Agent' => 'BizFlow-WooCommerce/' . self::VERSION,
             ),
@@ -292,11 +304,7 @@ final class BizFlow_WooCommerce_Abandonment {
             'data_format' => 'body',
         ));
 
-        if (is_wp_error($response)) {
-            return;
-        }
-
-        $status = (int) wp_remote_retrieve_response_code($response);
+        $status = is_wp_error($response) ? 0 : (int) wp_remote_retrieve_response_code($response);
         if ($status >= 200 && $status < 300) {
             $wpdb->update(
                 self::table_name(),
@@ -305,7 +313,31 @@ final class BizFlow_WooCommerce_Abandonment {
                 array('%s', '%s'),
                 array('%d')
             );
+            return;
         }
+
+        $attempts = (int) $row['delivery_attempts'] + 1;
+        $wpdb->update(
+            self::table_name(),
+            array('delivery_attempts' => $attempts, 'updated_at' => current_time('mysql', true)),
+            array('id' => (int) $row['id']),
+            array('%d', '%s'),
+            array('%d')
+        );
+        if ($attempts < 5) {
+            $delay = min(21600, 900 * (2 ** ($attempts - 1)));
+            wp_schedule_single_event(time() + $delay, self::CRON_HOOK, array($session_hash));
+        }
+    }
+
+    public static function cleanup_old_records() {
+        global $wpdb;
+        $wpdb->query(
+            "DELETE FROM " . self::table_name() . "
+             WHERE ((sent_at IS NOT NULL OR completed_at IS NOT NULL)
+                    AND COALESCE(sent_at, completed_at) < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY))
+                OR created_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY)"
+        );
     }
 
     public static function admin_menu() {
