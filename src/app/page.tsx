@@ -10,7 +10,7 @@ import {
 
 const nav = [
   { label: "Overview", icon: LayoutDashboard, active: true },
-  { label: "Customers", icon: Users },
+  { label: "Customers", icon: Users, href: "/customers" },
   { label: "Automations", icon: Workflow },
   { label: "AI assistant", icon: Bot, tag: "BETA" },
   { label: "Integrations", icon: Plug }
@@ -79,7 +79,7 @@ export default async function Home() {
           <nav className="space-y-1">
             {nav.map((item) => {
               const Icon = item.icon;
-              return <a key={item.label} href="#" className={`flex items-center justify-between rounded-xl px-3 py-3 text-[13px] transition ${item.active ? "border border-emerald-300/10 bg-emerald-300/[0.08] text-emerald-200" : "text-slate-400 hover:bg-white/[0.04] hover:text-slate-100"}`}>
+              return <a key={item.label} href={item.href || "#"} className={`flex items-center justify-between rounded-xl px-3 py-3 text-[13px] transition ${item.active ? "border border-emerald-300/10 bg-emerald-300/[0.08] text-emerald-200" : "text-slate-400 hover:bg-white/[0.04] hover:text-slate-100"}`}>
                 <span className="flex items-center gap-3"><Icon size={16} />{item.label}</span>
                 {item.tag && <span className="rounded bg-violet-400/10 px-1.5 py-0.5 text-[8px] font-bold tracking-wider text-violet-300">{item.tag}</span>}
               </a>;
