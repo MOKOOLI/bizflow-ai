@@ -74,3 +74,16 @@ test("does not register a duplicate payment-complete email matcher", () => {
   assert.doesNotMatch(adapter, /woocommerce_payment_complete/);
   assert.doesNotMatch(adapter, /function\s+mark_order_by_email\s*\(/);
 });
+
+
+test("empty WooCommerce carts cancel pending abandonment tracking", () => {
+  const adapter = readFileSync(
+    new URL("../integrations/woocommerce-bizflow-abandonment/bizflow-woocommerce-abandonment.php", import.meta.url),
+    "utf8"
+  );
+  const captureStart = adapter.indexOf("public static function capture_cart");
+  const completionStart = adapter.indexOf("public static function mark_order_completed", captureStart);
+  const captureCart = adapter.slice(captureStart, completionStart);
+
+  assert.match(captureCart, /if \(WC\(\)->cart->is_empty\(\)\)\s*\{\s*self::mark_current_session_completed\(\);\s*return;/);
+});

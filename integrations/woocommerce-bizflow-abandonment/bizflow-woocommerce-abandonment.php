@@ -134,7 +134,12 @@ final class BizFlow_WooCommerce_Abandonment {
 
     public static function capture_cart($email_override = '') {
         $settings = self::settings();
-        if ($settings['enabled'] !== 'yes' || !function_exists('WC') || !WC() || !WC()->cart || WC()->cart->is_empty()) {
+        if ($settings['enabled'] !== 'yes' || !function_exists('WC') || !WC() || !WC()->cart) {
+            return;
+        }
+
+        if (WC()->cart->is_empty()) {
+            self::mark_current_session_completed();
             return;
         }
 
