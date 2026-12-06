@@ -121,3 +121,19 @@ test("records privacy-safe aggregate webhook delivery diagnostics", () => {
   assert.match(migration, /duplicate_delivery_count bigint NOT NULL DEFAULT 0/);
   assert.doesNotMatch(route, /request\.headers\.get\(["']x-forwarded-for["']\)/);
 });
+
+
+test("staging smoke test requires an explicit host allowlist and blocks production", () => {
+  const script = readFileSync(
+    new URL("../scripts/woocommerce-webhook-smoke.mjs", import.meta.url),
+    "utf8"
+  );
+
+  assert.match(script, /BIZFLOW_WEBHOOK_ENV/);
+  assert.match(script, /BIZFLOW_WEBHOOK_SMOKE_TEST/);
+  assert.match(script, /BIZFLOW_WEBHOOK_STAGING_HOST/);
+  assert.match(script, /endpoint\.hostname\.toLowerCase\(\) !== expectedStagingHost/);
+  assert.match(script, /productionHosts\.has\(endpoint\.hostname\.toLowerCase\(\)\)/);
+  assert.match(script, /AbortSignal\.timeout\(15_000\)/);
+  assert.doesNotMatch(script, /console\.(?:log|error)\([^\n]*(?:secret|rawBody|endpoint\.href)/i);
+});
