@@ -263,3 +263,19 @@ test("smoke helper completes valid, duplicate, and invalid-signature checks agai
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+
+test("enforces the webhook payload cap while streaming instead of buffering the full request", () => {
+  const route = readFileSync(
+    new URL("../src/app/api/webhooks/commerce/[organizationId]/[connectionId]/route.ts", import.meta.url),
+    "utf8"
+  );
+
+  assert.match(route, /const maxBodyBytes = 512 \* 1024/);
+  assert.match(route, /request\.body\?\.getReader\(\)/);
+  assert.match(route, /totalBytes \+= value\.byteLength/);
+  assert.match(route, /if \(totalBytes > maxBodyBytes\)/);
+  assert.match(route, /await reader\.cancel\(\)/);
+  assert.doesNotMatch(route, /request\.text\(\)/);
+  assert.ok(route.indexOf("totalBytes > maxBodyBytes") < route.indexOf("JSON.parse(rawBody)"));
+});
