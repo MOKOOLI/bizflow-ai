@@ -112,6 +112,9 @@ export async function POST(request: Request, context: Context) {
         [connectionId, organizationId, window]
       );
       if (Number(rate.rows[0]?.request_count ?? 0) > 120) throw new Error("RATE_LIMITED");
+      if (Number(rate.rows[0]?.request_count ?? 0) === 60) {
+        await client.query("DELETE FROM storefront_tracking_rate_limits WHERE store_connection_id = $1 AND window_started_at < now() - interval '48 hours'", [connectionId]);
+      }
 
       const eventId = randomUUID();
       const customerEmail = safeText(body.email, 250)?.toLowerCase() ?? null;
