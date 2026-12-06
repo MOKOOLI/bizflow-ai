@@ -303,3 +303,17 @@ test("enforces the webhook payload cap while streaming instead of buffering the 
   assert.doesNotMatch(route, /await\s+request\.text\(\)/);
   assert.ok(route.indexOf("totalBytes > maxBodyBytes") < route.indexOf("JSON.parse(rawBody)"));
 });
+
+
+test("WooCommerce admin settings never render the saved webhook secret", () => {
+  const plugin = readFileSync(
+    new URL("../integrations/woocommerce-bizflow-abandonment/bizflow-woocommerce-abandonment.php", import.meta.url),
+    "utf8"
+  );
+
+  assert.match(plugin, /\$submitted_secret !== '' \? \$submitted_secret : \(string\) \$existing\['secret'\]/);
+  assert.match(plugin, /\$submitted_secret !== '' && strlen\(\$submitted_secret\) < 32/);
+  assert.match(plugin, /value=\"\" placeholder=/);
+  assert.doesNotMatch(plugin, /name=\"<\?php echo esc_attr\(self::OPTION\); \?>\[secret\]\" value=\"<\?php echo esc_attr\(\$settings\['secret'\]\); \?>\"/);
+  assert.match(plugin, /leave blank to keep current secret/i);
+});
