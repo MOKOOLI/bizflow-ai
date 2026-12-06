@@ -33,9 +33,16 @@ export async function GET() {
         event_count: string;
         latest_event_type: string | null;
         latest_event_at: string | null;
+        invalid_signature_count: string;
+        duplicate_delivery_count: string;
+        last_invalid_signature_at: string | null;
+        last_duplicate_delivery_at: string | null;
       }>(
         `SELECT sc.id, sc.display_name, sc.provider, sc.status, sc.last_event_at, sc.created_at,
                 COALESCE(events.event_count, 0)::text AS event_count,
+                sc.invalid_signature_count::text AS invalid_signature_count,
+                sc.duplicate_delivery_count::text AS duplicate_delivery_count,
+                sc.last_invalid_signature_at, sc.last_duplicate_delivery_at,
                 events.latest_event_type, events.latest_event_at
          FROM store_connections sc
          LEFT JOIN LATERAL (
