@@ -21,7 +21,7 @@ function asText(value: unknown): string | null {
 function asMoney(value: unknown): string | null {
   if (typeof value !== "string" && typeof value !== "number") return null;
   const raw = String(value).trim();
-  return /^\\d{1,12}(?:\\.\\d{1,2})?$/.test(raw) ? raw : null;
+  return /^\\d{1,12}(?:\\.\\d{1,4})?$/.test(raw) ? raw : null;
 }
 
 type RouteContext = {
@@ -84,7 +84,6 @@ export async function POST(request: Request, context: RouteContext) {
 
       const providerEventId = (
         request.headers.get("x-wc-webhook-delivery-id") ||
-        (typeof payload.id === "string" || typeof payload.id === "number" ? String(payload.id) : "") ||
         createHash("sha256").update(rawBody).digest("hex")
       ).slice(0, 250);
 
