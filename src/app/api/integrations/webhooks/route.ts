@@ -63,6 +63,6 @@ export async function POST(request: Request) {
     webhookUrl,
     secret,
     secretShownOnce: true,
-    supportedSignatures: ["Shopify X-Shopify-Hmac-Sha256", "WooCommerce X-WC-Webhook-Signature"]
+    supportedSignatures: ["WooCommerce X-WC-Webhook-Signature", "x-bizflow-signature"]
   }, { status: 201 });
 }
