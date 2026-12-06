@@ -17,6 +17,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+      - name: Validate WooCommerce adapter PHP syntax
+        run: php -l integrations/woocommerce-bizflow-abandonment/bizflow-woocommerce-abandonment.php
       - name: Setup Node
         uses: actions/setup-node@v5
         with:
