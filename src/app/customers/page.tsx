@@ -4,6 +4,7 @@ import { ArrowDownLeft, ArrowUpRight, Search, Users, UserPlus, ShieldCheck } fro
 import { auth } from "@/lib/auth/server";
 import { query, withTenant } from "@/lib/db";
 import { createCustomer } from "./actions";
+import CustomerValueIntelligence from "./customer-value-intelligence";
 
 export const dynamic = "force-dynamic";
 
@@ -75,6 +76,8 @@ export default async function CustomersPage({
           <div className="surface rounded-2xl p-5"><div className="mb-3 text-xs text-slate-400">Marketing consent granted</div><div className="text-3xl font-semibold text-white">{granted.toLocaleString()}</div><div className="mt-2 text-[10px] text-slate-600">Explicitly recorded opt-in</div></div>
           <div className="surface rounded-2xl p-5"><div className="mb-3 text-xs text-slate-400">Consent needs attention</div><div className="text-3xl font-semibold text-white">{(unknown + withdrawn).toLocaleString()}</div><div className="mt-2 text-[10px] text-slate-600">{unknown} unknown · {withdrawn} withdrawn</div></div>
         </div>
+
+        <CustomerValueIntelligence />
 
         <section className="surface mb-5 rounded-2xl p-5 sm:p-6">
           <div className="mb-4 flex items-center gap-2"><UserPlus size={16} className="text-emerald-300"/><h2 className="text-sm font-semibold text-slate-100">Add a customer</h2></div>
