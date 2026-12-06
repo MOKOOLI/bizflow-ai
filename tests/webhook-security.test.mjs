@@ -96,7 +96,7 @@ test("storefront email identity matching is scoped to the originating store", ()
 
   assert.match(
     route,
-    /SELECT id FROM customers WHERE organization_id = \\$1 AND store_connection_id = \\$2\\s+AND email_normalized = \\$3 ORDER BY created_at ASC LIMIT 1/
+    /SELECT id FROM customers WHERE organization_id = \$1 AND store_connection_id = \$2\s+AND email_normalized = \$3 ORDER BY created_at ASC LIMIT 1/
   );
-  assert.match(route, /\\[organizationId, connectionId, customerEmail\\]/);
+  assert.match(route, /\[organizationId, connectionId, customerEmail\]/);
 });
