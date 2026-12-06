@@ -26,18 +26,21 @@ export function AuthForm({ mode }: { mode: Mode }) {
     setMessage("");
     try {
       if (mode === "sign-up" && step === "verify") {
-        await authClient.emailOtp.verifyEmail({ email, otp });
+        const { error: verifyError } = await authClient.emailOtp.verifyEmail({ email, otp });
+        if (verifyError) throw verifyError;
         setMessage("Email verified. You can now sign in.");
         router.replace("/auth/sign-in?verified=1");
         router.refresh();
         return;
       }
       if (mode === "sign-up") {
-        await authClient.signUp.email({ email, password, name: name.trim() || email.split("@")[0] });
+        const { error: signUpError } = await authClient.signUp.email({ email, password, name: name.trim() || email.split("@")[0] });
+        if (signUpError) throw signUpError;
         setStep("verify");
         setMessage("We sent a verification code to your email. Enter it below to activate your account.");
       } else {
-        await authClient.signIn.email({ email, password });
+        const { error: signInError } = await authClient.signIn.email({ email, password });
+        if (signInError) throw signInError;
         router.replace("/");
         router.refresh();
       }
@@ -52,7 +55,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
     setBusy(true);
     setError("");
     try {
-      await authClient.emailOtp.sendVerificationOtp({ email, type: "email-verification" });
+      const { error: resendError } = await authClient.emailOtp.sendVerificationOtp({ email, type: "email-verification" });
+      if (resendError) throw resendError;
       setMessage("A new verification code has been sent.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not resend the code.");
