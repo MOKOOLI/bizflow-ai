@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth/server";
 import { query, withTenant } from "@/lib/db";
@@ -19,11 +19,18 @@ export async function POST(request: Request) {
   }
 
   let name = "";
+  let allowedOrigins: string[] = [];
   try {
-    const body = JSON.parse(raw) as { name?: unknown };
+    const body = JSON.parse(raw) as { name?: unknown; allowedOrigins?: unknown };
     name = typeof body.name === "string" ? body.name.trim().slice(0, 80) : "";
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    allowedOrigins = Array.isArray(body.allowedOrigins) ? body.allowedOrigins.filter((x): x is string => typeof x === "string").slice(0, 10).map(value => {
+      const url = new URL(value);
+      if (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname))) throw new Error("Origins must use HTTPS (except localhost).");
+      if (url.pathname !== "/" || url.search || url.hash || url.username || url.password) throw new Error("Enter an origin only, without a path.");
+      return url.origin;
+    }) : [];
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Invalid JSON body" }, { status: 400 });
   }
   if (name.length < 2) {
     return NextResponse.json({ error: "Connection name must contain at least 2 characters" }, { status: 400 });
@@ -44,13 +51,15 @@ export async function POST(request: Request) {
   const connectionId = randomUUID();
   const secret = newWebhookSecret();
   const encryptedSecret = encryptSecret(secret);
+  const trackingToken = randomBytes(32).toString("base64url");
+  const trackingTokenHash = createHash("sha256").update(trackingToken).digest("hex");
 
   await withTenant(account.id, account.primary_organization_id, async (client) => {
     await client.query(
       `INSERT INTO store_connections
-        (id, organization_id, provider, display_name, status, credential_ciphertext, credential_key_version, scopes)
-       VALUES ($1, $2, 'custom_webhook', $3, 'pending', $4, 'v1', ARRAY['orders','customers'])`,
-      [connectionId, account.primary_organization_id, name, encryptedSecret]
+        (id, organization_id, provider, display_name, status, credential_ciphertext, credential_key_version, scopes, tracking_token_hash, allowed_origins)
+       VALUES ($1, $2, 'custom_webhook', $3, 'pending', $4, 'v1', ARRAY['orders','customers'], $5, $6)`,
+      [connectionId, account.primary_organization_id, name, encryptedSecret, trackingTokenHash, allowedOrigins]
     );
   });
 
@@ -63,6 +72,9 @@ export async function POST(request: Request) {
     webhookUrl,
     secret,
     secretShownOnce: true,
+    trackingToken,
+    trackingTokenShownOnce: true,
+    allowedOrigins,
     supportedSignatures: ["WooCommerce X-WC-Webhook-Signature", "x-bizflow-signature"]
   }, { status: 201 });
 }
