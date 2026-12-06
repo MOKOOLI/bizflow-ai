@@ -3,6 +3,7 @@ import { ArrowUpRight, CheckCircle2, Clock3, Plug, ShieldCheck } from "lucide-re
 import { auth } from "@/lib/auth/server";
 import { query, withTenant } from "@/lib/db";
 import { WebhookConnector } from "./webhook-connector";
+import { IntegrationHealth } from "./integration-health";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,8 @@ export default async function IntegrationsPage() {
           <div className="surface rounded-2xl p-5"><div className="mb-3 text-xs text-slate-400">Awaiting first event</div><div className="text-3xl font-semibold text-white">{connections.filter(x=>x.status==="pending").length}</div><div className="mt-2 text-[10px] text-slate-600">Endpoints created, not yet verified</div></div>
           <div className="surface rounded-2xl p-5"><div className="mb-3 text-xs text-slate-400">Security model</div><div className="mt-1 flex items-center gap-2 text-lg font-semibold text-white"><ShieldCheck size={18} className="text-emerald-300"/> HMAC verified</div><div className="mt-2 text-[10px] text-slate-600">AES-256-GCM secrets at rest</div></div>
         </div>
+
+        <IntegrationHealth />
 
         <WebhookConnector/>
 
