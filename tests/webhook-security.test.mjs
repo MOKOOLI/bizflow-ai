@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import test from "node:test";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { stripSensitiveWebhookFields } from "../src/lib/integrations/webhook-payload.ts";
 import { verifyWebhookSignature } from "../src/lib/integrations/crypto.ts";
@@ -180,4 +181,85 @@ test("smoke helper refuses unsafe targets before making a network request", () =
   });
   assert.equal(wrongEnvironment.status, 2);
   assert.match(wrongEnvironment.stderr, /must be exactly 'staging'/);
+});
+
+
+test("smoke helper completes valid, duplicate, and invalid-signature checks against a local mock receiver", { timeout: 10_000 }, async () => {
+  const scriptPath = new URL("../scripts/woocommerce-webhook-smoke.mjs", import.meta.url);
+  const secret = "local-contract-test-secret";
+  const seenDeliveries = new Set();
+  const observed = [];
+  const server = createServer((request, response) => {
+    const chunks = [];
+    request.on("data", (chunk) => chunks.push(chunk));
+    request.on("end", () => {
+      const rawBody = Buffer.concat(chunks).toString("utf8");
+      const signature = request.headers["x-bizflow-signature"];
+      const deliveryId = request.headers["x-wc-webhook-delivery-id"];
+      const expected = `sha256=${createHmac("sha256", secret).update(rawBody, "utf8").digest("base64")}`;
+      observed.push({ signatureValid: signature === expected, deliveryId, rawBody });
+
+      response.setHeader("content-type", "application/json");
+      if (signature !== expected) {
+        response.writeHead(401).end(JSON.stringify({ error: "Invalid webhook signature" }));
+        return;
+      }
+
+      if (seenDeliveries.has(deliveryId)) {
+        response.writeHead(200).end(JSON.stringify({ accepted: true, duplicate: true }));
+        return;
+      }
+
+      seenDeliveries.add(deliveryId);
+      response.writeHead(200).end(JSON.stringify({
+        accepted: true,
+        normalizedOrder: true,
+        duplicate: false,
+      }));
+    });
+  });
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const validPath = "/api/webhooks/commerce/123e4567-e89b-12d3-a456-426614174000/123e4567-e89b-12d3-a456-426614174001";
+
+  try {
+    const child = spawn(process.execPath, [scriptPath.pathname], {
+      env: {
+        ...process.env,
+        BIZFLOW_WEBHOOK_URL: `http://127.0.0.1:${address.port}${validPath}`,
+        BIZFLOW_WEBHOOK_SECRET: secret,
+        BIZFLOW_WEBHOOK_ENV: "staging",
+        BIZFLOW_WEBHOOK_STAGING_HOST: "127.0.0.1",
+        BIZFLOW_WEBHOOK_SMOKE_TEST: "1",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", (chunk) => { stdout += chunk; });
+    child.stderr.setEncoding("utf8").on("data", (chunk) => { stderr += chunk; });
+
+    const exitCode = await new Promise((resolve, reject) => {
+      child.once("error", reject);
+      child.once("close", resolve);
+    });
+
+    assert.equal(exitCode, 0, stderr);
+    assert.match(stdout, /PASS valid synthetic order/);
+    assert.match(stdout, /PASS duplicate replay/);
+    assert.match(stdout, /PASS invalid signature/);
+    assert.equal(observed.length, 3);
+    assert.equal(observed[0].signatureValid, true);
+    assert.equal(observed[1].signatureValid, true);
+    assert.equal(observed[2].signatureValid, false);
+    assert.equal(observed[0].deliveryId, observed[1].deliveryId);
+    assert.equal(observed[1].deliveryId, observed[2].deliveryId);
+    assert.equal(seenDeliveries.size, 1);
+    assert.doesNotMatch(stdout + stderr, new RegExp(secret));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
 });
