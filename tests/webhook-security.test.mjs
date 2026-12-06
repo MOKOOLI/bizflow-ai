@@ -132,6 +132,7 @@ test("staging smoke test requires an explicit host allowlist and blocks producti
   );
 
   assert.match(script, /BIZFLOW_WEBHOOK_ENV/);
+  assert.match(script, /"x-wc-webhook-signature": sig/);
   assert.match(script, /BIZFLOW_WEBHOOK_SMOKE_TEST/);
   assert.match(script, /BIZFLOW_WEBHOOK_STAGING_HOST/);
   assert.match(script, /endpoint\.hostname\.toLowerCase\(\) !== expectedStagingHost/);
@@ -194,7 +195,7 @@ test("smoke helper completes valid, duplicate, and invalid-signature checks agai
     request.on("data", (chunk) => chunks.push(chunk));
     request.on("end", () => {
       const rawBody = Buffer.concat(chunks).toString("utf8");
-      const signature = request.headers["x-bizflow-signature"];
+      const signature = request.headers["x-wc-webhook-signature"];
       const deliveryId = request.headers["x-wc-webhook-delivery-id"];
       const expected = `sha256=${createHmac("sha256", secret).update(rawBody, "utf8").digest("base64")}`;
       observed.push({ signatureValid: signature === expected, deliveryId, rawBody });
