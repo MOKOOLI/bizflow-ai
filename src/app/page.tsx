@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import {
   Activity, ArrowDownRight, ArrowUpRight, Bot, ChevronDown, CircleHelp,
   Clock3, Command, CreditCard, LayoutDashboard, LifeBuoy, Plug,
-  Settings2, ShieldCheck, ShoppingBag, Sparkles, Users, Workflow,
+  Settings2, ShieldCheck, ShoppingBag, Sparkles, Users, Workflow, Radar,
   Zap, MoreHorizontal, CheckCircle2, AlertCircle
 } from "lucide-react";
 
@@ -14,6 +14,7 @@ const nav = [
   { label: "Orders & revenue", icon: ShoppingBag, href: "/orders" },
   { label: "Opportunities", icon: Sparkles, href: "/opportunities" },
   { label: "Automations", icon: Workflow, href: "/automations" },
+  { label: "Market intelligence", icon: Radar, href: "/market-intelligence" },
   { label: "Event ledger", icon: Activity, href: "/events" },
   { label: "AI assistant", icon: Bot, tag: "BETA" },
   { label: "Integrations", icon: Plug, href: "/integrations" }
