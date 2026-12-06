@@ -214,6 +214,107 @@ export async function POST(request: Request, context: RouteContext) {
         }
       }
 
+      // Only an explicit abandoned-checkout event creates a recovery opportunity.
+      // WooCommerce does not emit this event natively; a compatible cart-tracking
+      // integration must send it through this signed endpoint.
+      if (inserted.rows[0] && eventType.toLowerCase().includes("abandoned")) {
+        const checkoutId = asText(payload.checkout_id || payload.cart_id || payload.id);
+        const amount = asMoney(payload.total || payload.total_price || payload.amount);
+        const currencyRaw = asText(payload.currency);
+        const currency = currencyRaw && /^[A-Za-z]{3}$/.test(currencyRaw) ? currencyRaw.toUpperCase() : null;
+        const customerExternalId = asText(payload.customer_id);
+        const customerEmail = asText(payload.email || asObject(payload.billing).email)?.toLowerCase() ?? null;
+        let opportunityCustomerId: string | null = null;
+
+        if (customerExternalId) {
+          const byExternalId = await client.query<{ id: string; full_name: string | null; marketing_consent: string }>(
+            `SELECT id, full_name, marketing_consent FROM customers
+             WHERE organization_id = $1 AND store_connection_id = $2 AND external_customer_id = $3
+             LIMIT 1`,
+            [organizationId, connectionId, customerExternalId]
+          );
+          if (byExternalId.rows[0]) opportunityCustomerId = byExternalId.rows[0].id;
+        }
+        if (!opportunityCustomerId && customerEmail) {
+          const byEmail = await client.query<{ id: string; full_name: string | null; marketing_consent: string }>(
+            `SELECT id, full_name, marketing_consent FROM customers
+             WHERE organization_id = $1 AND email_normalized = $2
+             ORDER BY created_at ASC LIMIT 1`,
+            [organizationId, customerEmail]
+          );
+          if (byEmail.rows[0]) opportunityCustomerId = byEmail.rows[0].id;
+        }
+
+        let customerName: string | null = null;
+        let consent = "unknown";
+        if (opportunityCustomerId) {
+          const customer = await client.query<{ full_name: string | null; marketing_consent: string }>(
+            "SELECT full_name, marketing_consent FROM customers WHERE id = $1 AND organization_id = $2 LIMIT 1",
+            [opportunityCustomerId, organizationId]
+          );
+          customerName = customer.rows[0]?.full_name ?? null;
+          consent = customer.rows[0]?.marketing_consent ?? "unknown";
+        }
+
+        const draft = consent === "granted"
+          ? `Hi${customerName ? ` ${customerName.split(" ")[0]}` : ""}, you still have items waiting in your checkout. If you'd like to complete your purchase, you can return to your cart whenever it suits you.`
+          : null;
+        const opportunityStatus = consent === "granted" ? "approval_pending" : "consent_required";
+
+        const opportunity = await client.query<{ id: string }>(
+          `INSERT INTO revenue_opportunities
+            (organization_id, store_connection_id, customer_id, source_event_id, external_checkout_id,
+             status, currency, estimated_value, draft_message)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+           ON CONFLICT (source_event_id) DO NOTHING
+           RETURNING id`,
+          [organizationId, connectionId, opportunityCustomerId, inserted.rows[0].id, checkoutId,
+           opportunityStatus, currency, amount, draft]
+        );
+
+        if (opportunity.rows[0] && consent === "granted") {
+          const workflow = await client.query<{ id: string }>(
+            `INSERT INTO workflows
+              (organization_id, name, workflow_key, description, trigger_type, status, definition)
+             VALUES ($1, 'Abandoned checkout recovery', 'abandoned_checkout_recovery',
+               'Prepare a consent-aware recovery draft and require human approval before any outbound action.',
+               'commerce.checkout_abandoned', 'active', $2::jsonb)
+             ON CONFLICT (organization_id, workflow_key) DO UPDATE SET updated_at = now()
+             RETURNING id`,
+            [organizationId, JSON.stringify({ approval_required: true, outbound_enabled: false, attribution_window_hours: 72 })]
+          );
+          let workflowId = workflow.rows[0]?.id;
+          if (!workflowId) {
+            const existingWorkflow = await client.query<{ id: string }>(
+              "SELECT id FROM workflows WHERE organization_id = $1 AND workflow_key = 'abandoned_checkout_recovery' LIMIT 1",
+              [organizationId]
+            );
+            workflowId = existingWorkflow.rows[0]?.id;
+          }
+          if (workflowId) {
+            const execution = await client.query<{ id: string }>(
+              `INSERT INTO workflow_executions
+                (organization_id, workflow_id, customer_id, source_event_id, idempotency_key, status, input_snapshot)
+               VALUES ($1, $2, $3, $4, $5, 'waiting_approval', $6::jsonb)
+               ON CONFLICT (organization_id, idempotency_key) DO NOTHING
+               RETURNING id`,
+              [organizationId, workflowId, opportunityCustomerId, inserted.rows[0].id,
+               `abandoned_checkout:${inserted.rows[0].id}`,
+               JSON.stringify({ opportunity_id: opportunity.rows[0].id, estimated_value: amount, currency })]
+            );
+            if (execution.rows[0]) {
+              await client.query(
+                `INSERT INTO approval_requests
+                  (organization_id, workflow_execution_id, action_type, action_payload)
+                 VALUES ($1, $2, 'review_recovery_draft', $3::jsonb)`,
+                [organizationId, execution.rows[0].id,
+                 JSON.stringify({ opportunity_id: opportunity.rows[0].id, message: draft, channel: "not_configured", send_enabled: false })]
+              );
+            }
+          }
+        }
+      }
+
       await client.query(
         "UPDATE store_connections SET status = 'active', last_event_at = now(), updated_at = now() WHERE id = $1 AND organization_id = $2",
         [connectionId, organizationId]
