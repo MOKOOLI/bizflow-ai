@@ -10,15 +10,20 @@ const MAX_QUERY_LENGTH = 160;
 const MAX_RESULTS = 25;
 
 type GdeltArticle = {
-  title?: string;
-  url?: string;
-  seendate?: string;
-  domain?: string;
-  language?: string;
-  sourcecountry?: string;
+  title?: unknown;
+  url?: unknown;
+  seendate?: unknown;
+  domain?: unknown;
+  language?: unknown;
+  sourcecountry?: unknown;
 };
 
-type GdeltResponse = { articles?: GdeltArticle[] };
+type GdeltResponse = { articles?: unknown };
+
+function safeText(value: unknown, fallback: string, maxLength: number): string {
+  if (typeof value !== "string") return fallback;
+  return value.replace(/[\\u0000-\\u001f]/g, " ").trim().slice(0, maxLength) || fallback;
+}
 
 function cleanSearchTerm(value: string): string {
   return value
@@ -91,16 +96,29 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const payload = (await response.json()) as GdeltResponse;
-    const articles = (Array.isArray(payload.articles) ? payload.articles : [])
-      .filter((article) => isSafeArticleUrl(article.url))
+    let payload: GdeltResponse;
+    try {
+      payload = (await response.json()) as GdeltResponse;
+    } catch {
+      return NextResponse.json(
+        { error: "The public news source returned an unreadable response.", source: "GDELT" },
+        { status: 502 }
+      );
+    }
+
+    const rawArticles = Array.isArray(payload?.articles) ? payload.articles : [];
+    const articles = rawArticles
+      .filter((article): article is GdeltArticle => (
+        typeof article === "object" && article !== null && isSafeArticleUrl((article as GdeltArticle).url)
+      ))
+      .slice(0, MAX_RESULTS)
       .map((article) => ({
-        title: (article.title ?? "Untitled article").slice(0, 500),
+        title: safeText(article.title, "Untitled article", 500),
         url: article.url as string,
-        publisher: (article.domain ?? "Unknown publisher").slice(0, 200),
-        publishedAt: article.seendate ?? null,
-        language: article.language ?? null,
-        sourceCountry: article.sourcecountry ?? null,
+        publisher: safeText(article.domain, "Unknown publisher", 200),
+        seenAt: safeText(article.seendate, "", 40) || null,
+        language: safeText(article.language, "", 40) || null,
+        sourceCountry: safeText(article.sourcecountry, "", 80) || null,
         source: "GDELT"
       }));
 
