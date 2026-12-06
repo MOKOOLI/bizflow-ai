@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { withWebhook } from "@/lib/db";
 import { decryptSecret, verifyWebhookSignature } from "@/lib/integrations/crypto";
 import { stripSensitiveWebhookFields } from "@/lib/integrations/webhook-payload";
+import { normalizeExternalCustomerId } from "@/lib/integrations/customer-identity";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,10 +20,6 @@ function asText(value: unknown): string | null {
   return text ? text.slice(0, 250) : null;
 }
 
-function asExternalCustomerId(value: unknown): string | null {
-  const text = asText(value);
-  return text && text !== "0" ? text : null;
-}
 
 function asMoney(value: unknown): string | null {
   if (typeof value !== "string" && typeof value !== "number") return null;
@@ -122,7 +119,7 @@ export async function POST(request: Request, context: RouteContext) {
         const externalOrderId = asText(payload.id);
         if (externalOrderId) {
           const billing = asObject(payload.billing);
-          const customerExternalId = asExternalCustomerId(payload.customer_id);
+          const customerExternalId = normalizeExternalCustomerId(payload.customer_id);
           const email = asText(billing.email || payload.email)?.toLowerCase() ?? null;
           const firstName = asText(billing.first_name || payload.first_name) ?? "";
           const lastName = asText(billing.last_name || payload.last_name) ?? "";
@@ -254,7 +251,7 @@ export async function POST(request: Request, context: RouteContext) {
         const amount = asMoney(payload.total || payload.total_price || payload.amount);
         const currencyRaw = asText(payload.currency);
         const currency = currencyRaw && /^[A-Za-z]{3}$/.test(currencyRaw) ? currencyRaw.toUpperCase() : null;
-        const customerExternalId = asExternalCustomerId(payload.customer_id);
+        const customerExternalId = normalizeExternalCustomerId(payload.customer_id);
         const customerEmail = asText(payload.email || asObject(payload.billing).email)?.toLowerCase() ?? null;
         let opportunityCustomerId: string | null = null;
 
