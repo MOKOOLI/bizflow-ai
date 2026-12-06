@@ -181,7 +181,8 @@ export async function GET() {
       const result = await client.query(
         `SELECT id, matched_term, title, canonical_url, publisher, source, language,
                 source_country, source_seen_at, first_seen_at, last_seen_at,
-                relevance_score, impact, scoring_reasons
+                relevance_score, impact, scoring_reasons,
+                review_status, reviewed_by, reviewed_at, review_note
          FROM market_signals
          WHERE organization_id = $1
          ORDER BY relevance_score DESC, last_seen_at DESC
