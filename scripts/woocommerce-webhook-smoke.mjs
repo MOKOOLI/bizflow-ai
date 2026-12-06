@@ -85,7 +85,7 @@ const rawBody = JSON.stringify({
 
 function signature(body) {
   const digest = createHmac("sha256", secret).update(body, "utf8").digest("base64");
-  return `sha256=${digest}`;
+  return digest;
 }
 
 async function send(sig) {
@@ -93,7 +93,7 @@ async function send(sig) {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      "x-bizflow-signature": sig,
+      "x-wc-webhook-signature": sig,
       "x-wc-webhook-delivery-id": deliveryId,
       "x-wc-webhook-topic": "order.created",
     },
