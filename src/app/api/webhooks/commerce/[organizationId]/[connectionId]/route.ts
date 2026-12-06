@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { withWebhook } from "@/lib/db";
 import { decryptSecret, verifyWebhookSignature } from "@/lib/integrations/crypto";
 import { stripSensitiveWebhookFields } from "@/lib/integrations/webhook-payload";
+import { normalizeExternalCustomerId } from "@/lib/integrations/customer-identity";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,6 +19,7 @@ function asText(value: unknown): string | null {
   const text = String(value).trim();
   return text ? text.slice(0, 250) : null;
 }
+
 
 function asMoney(value: unknown): string | null {
   if (typeof value !== "string" && typeof value !== "number") return null;
@@ -117,10 +119,7 @@ export async function POST(request: Request, context: RouteContext) {
         const externalOrderId = asText(payload.id);
         if (externalOrderId) {
           const billing = asObject(payload.billing);
-          const customerExternalIdRaw = payload.customer_id;
-          const customerExternalId =
-            customerExternalIdRaw !== undefined && customerExternalIdRaw !== null &&
-            String(customerExternalIdRaw) !== "0" ? String(customerExternalIdRaw).slice(0, 250) : null;
+          const customerExternalId = normalizeExternalCustomerId(payload.customer_id);
           const email = asText(billing.email || payload.email)?.toLowerCase() ?? null;
           const firstName = asText(billing.first_name || payload.first_name) ?? "";
           const lastName = asText(billing.last_name || payload.last_name) ?? "";
@@ -252,28 +251,58 @@ export async function POST(request: Request, context: RouteContext) {
         const amount = asMoney(payload.total || payload.total_price || payload.amount);
         const currencyRaw = asText(payload.currency);
         const currency = currencyRaw && /^[A-Za-z]{3}$/.test(currencyRaw) ? currencyRaw.toUpperCase() : null;
-        const customerExternalId = asText(payload.customer_id);
+        const customerExternalId = normalizeExternalCustomerId(payload.customer_id);
         const customerEmail = asText(payload.email || asObject(payload.billing).email)?.toLowerCase() ?? null;
         let opportunityCustomerId: string | null = null;
 
+        // Persist an identity record for first-time guest checkouts so a later
+        // order from the same store can be matched. The consent default remains
+        // 'unknown'; this never grants permission to contact the customer.
         if (customerExternalId) {
-          const byExternalId = await client.query<{ id: string; full_name: string | null; marketing_consent: string }>(
-            `SELECT id, full_name, marketing_consent FROM customers
-             WHERE organization_id = $1 AND store_connection_id = $2 AND external_customer_id = $3
-             LIMIT 1`,
-            [organizationId, connectionId, customerExternalId]
+          const customer = await client.query<{ id: string }>(
+            `INSERT INTO customers
+              (organization_id, store_connection_id, external_customer_id, email_normalized, last_seen_at)
+             VALUES ($1, $2, $3, $4, now())
+             ON CONFLICT (organization_id, store_connection_id, external_customer_id)
+               WHERE external_customer_id IS NOT NULL
+             DO UPDATE SET
+               email_normalized = COALESCE(EXCLUDED.email_normalized, customers.email_normalized),
+               last_seen_at = now(),
+               updated_at = now()
+             RETURNING id`,
+            [organizationId, connectionId, customerExternalId, customerEmail]
           );
-          if (byExternalId.rows[0]) opportunityCustomerId = byExternalId.rows[0].id;
-        }
-        if (!opportunityCustomerId && customerEmail) {
-          const byEmail = await client.query<{ id: string; full_name: string | null; marketing_consent: string }>(
-            `SELECT id, full_name, marketing_consent FROM customers
+          opportunityCustomerId = customer.rows[0]?.id ?? null;
+        } else if (customerEmail) {
+          const byEmail = await client.query<{ id: string }>(
+            `SELECT id FROM customers
              WHERE organization_id = $1 AND store_connection_id = $2
                AND email_normalized = $3
              ORDER BY created_at ASC LIMIT 1`,
             [organizationId, connectionId, customerEmail]
           );
-          if (byEmail.rows[0]) opportunityCustomerId = byEmail.rows[0].id;
+          if (byEmail.rows[0]) {
+            opportunityCustomerId = byEmail.rows[0].id;
+            await client.query(
+              "UPDATE customers SET last_seen_at = now(), updated_at = now() WHERE id = $1 AND organization_id = $2",
+              [opportunityCustomerId, organizationId]
+            );
+          } else {
+            const created = await client.query<{ id: string }>(
+              `INSERT INTO customers
+                (organization_id, store_connection_id, email_normalized, last_seen_at)
+               VALUES ($1, $2, $3, now()) RETURNING id`,
+              [organizationId, connectionId, customerEmail]
+            );
+            opportunityCustomerId = created.rows[0]?.id ?? null;
+          }
+        }
+
+        if (opportunityCustomerId) {
+          await client.query(
+            "UPDATE commerce_events SET customer_id = $1 WHERE id = $2 AND organization_id = $3",
+            [opportunityCustomerId, inserted.rows[0].id, organizationId]
+          );
         }
 
         let customerName: string | null = null;
