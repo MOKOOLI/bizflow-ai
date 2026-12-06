@@ -9,6 +9,7 @@ import { query } from "@/lib/db";
 import MarketSignalSearch from "./market-signal-search";
 import MarketWatchlist from "./market-watchlist";
 import MarketSignalMonitor from "./market-signal-monitor";
+import BusinessActionPlanner from "./business-action-planner";
 import OpportunityThreatEngine from "./opportunity-threat-engine";
 
 export const dynamic = "force-dynamic";
@@ -53,6 +54,7 @@ export default async function MarketIntelligencePage() {
         <MarketSignalSearch />
         <MarketWatchlist />
         <MarketSignalMonitor />
+        <BusinessActionPlanner />
         <OpportunityThreatEngine />
 
         <section className="surface mb-5 rounded-2xl p-5 sm:p-6">
