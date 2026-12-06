@@ -22,7 +22,7 @@ type GdeltResponse = { articles?: unknown };
 
 function safeText(value: unknown, fallback: string, maxLength: number): string {
   if (typeof value !== "string") return fallback;
-  return value.replace(/[\\u0000-\\u001f]/g, " ").trim().slice(0, maxLength) || fallback;
+  return value.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, maxLength) || fallback;
 }
 
 function cleanSearchTerm(value: string): string {
