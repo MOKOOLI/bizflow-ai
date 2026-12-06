@@ -19,21 +19,55 @@ function safeMoney(value: unknown): string | null {
   return /^\d{1,12}(?:\.\d{1,4})?$/.test(raw) ? raw : null;
 }
 
+function corsJson(origin: string | null, body: Record<string, unknown>, status = 200) {
+  const headers = new Headers();
+  if (origin) {
+    headers.set("Access-Control-Allow-Origin", origin);
+    headers.set("Vary", "Origin");
+  }
+  return NextResponse.json(body, { status, headers });
+}
+
+export async function OPTIONS(request: Request, context: Context) {
+  const { organizationId, connectionId } = await context.params;
+  const origin = request.headers.get("origin");
+  if (!origin) return new Response(null, { status: 403 });
+  try {
+    const allowed = await withWebhook(organizationId, async client => {
+      const result = await client.query<{ allowed_origins: string[]; status: string }>(
+        "SELECT allowed_origins, status FROM store_connections WHERE id = $1 AND organization_id = $2 AND provider = 'custom_webhook' LIMIT 1",
+        [connectionId, organizationId]
+      );
+      return result.rows[0]?.status !== "revoked" && result.rows[0]?.status !== "paused" && Boolean(result.rows[0]?.allowed_origins.includes(origin));
+    });
+    if (!allowed) return new Response(null, { status: 403 });
+    return new Response(null, { status: 204, headers: {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, X-BizFlow-Tracking-Key",
+      "Access-Control-Max-Age": "600",
+      "Vary": "Origin"
+    }});
+  } catch {
+    return new Response(null, { status: 404 });
+  }
+}
+
 export async function POST(request: Request, context: Context) {
   const { organizationId, connectionId } = await context.params;
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   if (!uuid.test(organizationId) || !uuid.test(connectionId)) {
-    return NextResponse.json({ error: "Unknown tracking endpoint" }, { status: 404 });
+    return corsJson(request.headers.get("origin"), { error: "Unknown tracking endpoint" }, 404);
   }
   const origin = request.headers.get("origin");
   const token = request.headers.get("x-bizflow-tracking-key") || "";
   if (!origin || !token || token.length > 200) {
-    return NextResponse.json({ error: "Tracking key and browser origin are required" }, { status: 401 });
+    return corsJson(origin, { error: "Tracking key and browser origin are required" }, 401);
   }
 
   const raw = await request.text();
   if (!raw || Buffer.byteLength(raw, "utf8") > 16 * 1024) {
-    return NextResponse.json({ error: "Invalid or oversized event" }, { status: 413 });
+    return corsJson(origin, { error: "Invalid or oversized event" }, 413);
   }
   let body: Record<string, unknown>;
   try {
@@ -41,12 +75,12 @@ export async function POST(request: Request, context: Context) {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
     body = parsed as Record<string, unknown>;
   } catch {
-    return NextResponse.json({ error: "Event must be a JSON object" }, { status: 400 });
+    return corsJson(origin, { error: "Event must be a JSON object" }, 400);
   }
 
   const eventType = safeText(body.event_type, 80)?.toLowerCase();
   if (eventType !== "checkout.abandoned" && eventType !== "cart.abandoned") {
-    return NextResponse.json({ error: "Only explicit abandoned-checkout events are accepted by this endpoint" }, { status: 400 });
+    return corsJson(origin, { error: "Only explicit abandoned-checkout events are accepted by this endpoint" }, 400);
   }
 
   try {
@@ -183,12 +217,12 @@ export async function POST(request: Request, context: Context) {
       );
       return { duplicate: false, opportunityCreated: Boolean(opportunity.rows[0]), consentRequired: consent !== "granted" };
     });
-    return NextResponse.json({ accepted: true, ...result });
+    return corsJson(origin, { accepted: true, ...result });
   } catch (error) {
     const code = error instanceof Error ? error.message : "";
-    if (code === "TRACKING_NOT_FOUND") return NextResponse.json({ error: "Invalid tracking credentials" }, { status: 401 });
-    if (code === "ORIGIN_NOT_ALLOWED") return NextResponse.json({ error: "This website origin is not allowed" }, { status: 403 });
-    if (code === "RATE_LIMITED") return NextResponse.json({ error: "Tracking rate limit exceeded" }, { status: 429 });
-    return NextResponse.json({ error: "Tracking event could not be processed" }, { status: 500 });
+    if (code === "TRACKING_NOT_FOUND") return corsJson(origin, { error: "Invalid tracking credentials" }, 401);
+    if (code === "ORIGIN_NOT_ALLOWED") return corsJson(origin, { error: "This website origin is not allowed" }, 403);
+    if (code === "RATE_LIMITED") return corsJson(origin, { error: "Tracking rate limit exceeded" }, 429);
+    return corsJson(origin, { error: "Tracking event could not be processed" }, 500);
   }
 }
