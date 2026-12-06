@@ -1,0 +1,194 @@
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { NextResponse } from "next/server";
+import { withWebhook } from "@/lib/db";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type Context = { params: Promise<{ organizationId: string; connectionId: string }> };
+
+function safeText(value: unknown, max = 250): string | null {
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  const result = String(value).trim();
+  return result ? result.slice(0, max) : null;
+}
+
+function safeMoney(value: unknown): string | null {
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  const raw = String(value).trim();
+  return /^\d{1,12}(?:\.\d{1,4})?$/.test(raw) ? raw : null;
+}
+
+export async function POST(request: Request, context: Context) {
+  const { organizationId, connectionId } = await context.params;
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (!uuid.test(organizationId) || !uuid.test(connectionId)) {
+    return NextResponse.json({ error: "Unknown tracking endpoint" }, { status: 404 });
+  }
+  const origin = request.headers.get("origin");
+  const token = request.headers.get("x-bizflow-tracking-key") || "";
+  if (!origin || !token || token.length > 200) {
+    return NextResponse.json({ error: "Tracking key and browser origin are required" }, { status: 401 });
+  }
+
+  const raw = await request.text();
+  if (!raw || Buffer.byteLength(raw, "utf8") > 16 * 1024) {
+    return NextResponse.json({ error: "Invalid or oversized event" }, { status: 413 });
+  }
+  let body: Record<string, unknown>;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
+    body = parsed as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: "Event must be a JSON object" }, { status: 400 });
+  }
+
+  const eventType = safeText(body.event_type, 80)?.toLowerCase();
+  if (eventType !== "checkout.abandoned" && eventType !== "cart.abandoned") {
+    return NextResponse.json({ error: "Only explicit abandoned-checkout events are accepted by this endpoint" }, { status: 400 });
+  }
+
+  try {
+    const tokenHash = createHash("sha256").update(token).digest("hex");
+    const result = await withWebhook(organizationId, async client => {
+      const connection = await client.query<{ tracking_token_hash: string; allowed_origins: string[]; status: string }>(
+        `SELECT tracking_token_hash, allowed_origins, status FROM store_connections
+         WHERE id = $1 AND organization_id = $2 AND provider = 'custom_webhook' LIMIT 1`,
+        [connectionId, organizationId]
+      );
+      const row = connection.rows[0];
+      if (!row || row.status === "revoked" || row.status === "paused" || !row.tracking_token_hash) {
+        throw new Error("TRACKING_NOT_FOUND");
+      }
+      const expected = Buffer.from(row.tracking_token_hash, "hex");
+      const supplied = Buffer.from(tokenHash, "hex");
+      if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) throw new Error("TRACKING_NOT_FOUND");
+      if (!row.allowed_origins.includes(origin)) throw new Error("ORIGIN_NOT_ALLOWED");
+
+      const window = new Date();
+      window.setSeconds(0, 0);
+      const rate = await client.query<{ request_count: number }>(
+        `INSERT INTO storefront_tracking_rate_limits
+          (store_connection_id, organization_id, window_started_at, request_count)
+         VALUES ($1, $2, $3, 1)
+         ON CONFLICT (store_connection_id, window_started_at)
+         DO UPDATE SET request_count = storefront_tracking_rate_limits.request_count + 1
+         RETURNING request_count`,
+        [connectionId, organizationId, window]
+      );
+      if (Number(rate.rows[0]?.request_count ?? 0) > 120) throw new Error("RATE_LIMITED");
+
+      const eventId = randomUUID();
+      const customerEmail = safeText(body.email, 250)?.toLowerCase() ?? null;
+      const externalCustomerId = safeText(body.customer_id, 250);
+      const checkoutId = safeText(body.checkout_id || body.cart_id, 250);
+      const currencyRaw = safeText(body.currency, 3);
+      const currency = currencyRaw && /^[A-Za-z]{3}$/.test(currencyRaw) ? currencyRaw.toUpperCase() : null;
+      const amount = safeMoney(body.total);
+      let customerId: string | null = null;
+      if (externalCustomerId) {
+        const found = await client.query<{ id: string }>(
+          `SELECT id FROM customers WHERE organization_id = $1 AND store_connection_id = $2
+           AND external_customer_id = $3 LIMIT 1`,
+          [organizationId, connectionId, externalCustomerId]
+        );
+        customerId = found.rows[0]?.id ?? null;
+      }
+      if (!customerId && customerEmail) {
+        const found = await client.query<{ id: string }>(
+          `SELECT id FROM customers WHERE organization_id = $1 AND email_normalized = $2
+           ORDER BY created_at ASC LIMIT 1`,
+          [organizationId, customerEmail]
+        );
+        customerId = found.rows[0]?.id ?? null;
+      }
+      let customerName: string | null = null;
+      let consent = "unknown";
+      if (customerId) {
+        const customer = await client.query<{ full_name: string | null; marketing_consent: string }>(
+          "SELECT full_name, marketing_consent FROM customers WHERE id = $1 AND organization_id = $2 LIMIT 1",
+          [customerId, organizationId]
+        );
+        customerName = customer.rows[0]?.full_name ?? null;
+        consent = customer.rows[0]?.marketing_consent ?? "unknown";
+      }
+
+      const safePayload = {
+        checkout_id: checkoutId,
+        customer_id: externalCustomerId,
+        email: customerEmail,
+        total: amount,
+        currency,
+        page_url: safeText(body.page_url, 500),
+        source: "bizflow_storefront_sdk"
+      };
+      const event = await client.query<{ id: string }>(
+        `INSERT INTO commerce_events
+          (organization_id, store_connection_id, provider_event_id, event_type, occurred_at, payload, customer_id)
+         VALUES ($1, $2, $3, $4, now(), $5::jsonb, $6)
+         ON CONFLICT (store_connection_id, provider_event_id) DO NOTHING
+         RETURNING id`,
+        [organizationId, connectionId, eventId, eventType, JSON.stringify(safePayload), customerId]
+      );
+      if (!event.rows[0]) return { duplicate: true, opportunityCreated: false };
+
+      const draft = consent === "granted"
+        ? `Hi${customerName ? ` ${customerName.split(" ")[0]}` : ""}, you still have items waiting in your checkout. If you'd like to complete your purchase, you can return to your cart whenever it suits you.`
+        : null;
+      const opportunity = await client.query<{ id: string }>(
+        `INSERT INTO revenue_opportunities
+          (organization_id, store_connection_id, customer_id, source_event_id, external_checkout_id,
+           status, currency, estimated_value, draft_message)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         ON CONFLICT (source_event_id) DO NOTHING RETURNING id`,
+        [organizationId, connectionId, customerId, event.rows[0].id, checkoutId,
+          consent === "granted" ? "approval_pending" : "consent_required", currency, amount, draft]
+      );
+
+      if (opportunity.rows[0] && consent === "granted") {
+        const workflow = await client.query<{ id: string }>(
+          `INSERT INTO workflows
+            (organization_id, name, workflow_key, description, trigger_type, status, definition)
+           VALUES ($1, 'Abandoned checkout recovery', 'abandoned_checkout_recovery',
+             'Prepare a consent-aware recovery draft for human approval.', 'commerce.checkout_abandoned',
+             'active', $2::jsonb)
+           ON CONFLICT (organization_id, workflow_key) DO UPDATE SET updated_at = now()
+           RETURNING id`,
+          [organizationId, JSON.stringify({ approval_required: true, outbound_enabled: false, attribution_window_hours: 72 })]
+        );
+        const workflowId = workflow.rows[0]?.id;
+        if (workflowId) {
+          const execution = await client.query<{ id: string }>(
+            `INSERT INTO workflow_executions
+              (organization_id, workflow_id, customer_id, source_event_id, idempotency_key, status, input_snapshot)
+             VALUES ($1, $2, $3, $4, $5, 'waiting_approval', $6::jsonb)
+             ON CONFLICT (organization_id, idempotency_key) DO NOTHING RETURNING id`,
+            [organizationId, workflowId, customerId, event.rows[0].id, `abandoned_checkout:${event.rows[0].id}`,
+              JSON.stringify({ opportunity_id: opportunity.rows[0].id, estimated_value: amount, currency })]
+          );
+          if (execution.rows[0]) {
+            await client.query(
+              `INSERT INTO approval_requests (organization_id, workflow_execution_id, action_type, action_payload)
+               VALUES ($1, $2, 'review_recovery_draft', $3::jsonb)`,
+              [organizationId, execution.rows[0].id,
+                JSON.stringify({ opportunity_id: opportunity.rows[0].id, message: draft, channel: "not_configured", send_enabled: false })]
+            );
+          }
+        }
+      }
+      await client.query(
+        "UPDATE store_connections SET last_event_at = now(), updated_at = now() WHERE id = $1 AND organization_id = $2",
+        [connectionId, organizationId]
+      );
+      return { duplicate: false, opportunityCreated: Boolean(opportunity.rows[0]), consentRequired: consent !== "granted" };
+    });
+    return NextResponse.json({ accepted: true, ...result });
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "";
+    if (code === "TRACKING_NOT_FOUND") return NextResponse.json({ error: "Invalid tracking credentials" }, { status: 401 });
+    if (code === "ORIGIN_NOT_ALLOWED") return NextResponse.json({ error: "This website origin is not allowed" }, { status: 403 });
+    if (code === "RATE_LIMITED") return NextResponse.json({ error: "Tracking rate limit exceeded" }, { status: 429 });
+    return NextResponse.json({ error: "Tracking event could not be processed" }, { status: 500 });
+  }
+}
