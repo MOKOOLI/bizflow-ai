@@ -93,7 +93,7 @@ async function send(sig) {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      "x-bizflow-signature": sig,
+      "x-wc-webhook-signature": sig,
       "x-wc-webhook-delivery-id": deliveryId,
       "x-wc-webhook-topic": "order.created",
     },
