@@ -4,7 +4,7 @@ This milestone turns active workspace watchlist topics into a persistent, source
 
 ## How refresh works
 
-- A signed-in workspace member can request a manual refresh from the Market Intelligence page.
+- A signed-in workspace member with a non-viewer role can request a manual refresh from the Market Intelligence page.
 - Cross-origin refresh requests are rejected when an Origin header is supplied. A database-backed, workspace-wide five-minute cooldown prevents repeated refreshes and concurrent duplicate runs.
 - The server loads at most five active watchlist topics for the authenticated user's primary workspace.
 - Each topic is queried against the fixed GDELT DOC API endpoint. Requests run with a seven-second timeout and a maximum of ten headlines per topic.
@@ -32,7 +32,7 @@ Impact labels are derived from the event keyword groups. The UI exposes the reas
 | GET | `/api/market-intelligence/signals` | Return up to 60 saved signals for the current workspace, sorted by score and recency. |
 | POST | `/api/market-intelligence/signals` | Manually refresh up to five active watchlist terms and upsert source-backed headlines. |
 
-Both endpoints require a verified session and run database access through the tenant context. Workspace identifiers are never accepted from the browser.
+Both endpoints require a verified session and run database access through the tenant context. Refresh additionally checks the workspace role and rejects viewers. Workspace identifiers are never accepted from the browser.
 
 ## Database
 
