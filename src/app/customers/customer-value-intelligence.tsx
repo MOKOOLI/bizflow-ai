@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 type SegmentSummary = { total: string; repeat: string; at_risk: string; new_customers: string; no_orders: string };
 type TopCustomer = {
   customer_id: string; full_name: string | null; email_normalized: string | null;
-  currency: string | null; order_count: string; lifetime_value: string; last_order_at: string | null;
+  currency: string | null; order_count: string; lifetime_value: string | null; last_order_at: string | null;
 };
 
 function segment(orderCount: number, lastOrder: string | null) {
