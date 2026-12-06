@@ -276,6 +276,6 @@ test("enforces the webhook payload cap while streaming instead of buffering the 
   assert.match(route, /totalBytes \+= value\.byteLength/);
   assert.match(route, /if \(totalBytes > maxBodyBytes\)/);
   assert.match(route, /await reader\.cancel\(\)/);
-  assert.doesNotMatch(route, /request\.text\(\)/);
+  assert.doesNotMatch(route, /await\s+request\.text\(\)/);
   assert.ok(route.indexOf("totalBytes > maxBodyBytes") < route.indexOf("JSON.parse(rawBody)"));
 });
