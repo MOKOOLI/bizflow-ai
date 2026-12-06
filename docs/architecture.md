@@ -24,11 +24,12 @@
 
 ## Tenant transaction contract
 
-After authenticating a user, the server must verify their organization membership and role. For every tenant-scoped database operation, use a transaction and set the tenant context before querying:
+After authenticating a user, the server must derive the user ID from a verified server-side session. For every tenant-scoped database operation, use a transaction and set both the organization and user context before querying. The RLS policies enforce membership themselves; the application helper also performs an explicit membership check:
 
 ```sql
 BEGIN;
-SELECT set_config('app.organization_id', '<verified-organization-uuid>', true);
+SELECT set_config('app.organization_id', '<organization-uuid-from-request>', true);
+SELECT set_config('app.user_id', '<user-uuid-from-verified-session>', true);
 -- tenant-scoped reads and writes
 COMMIT;
 ```
