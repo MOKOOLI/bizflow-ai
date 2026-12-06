@@ -173,7 +173,7 @@ test("smoke helper refuses unsafe targets before making a network request", () =
 
   const badPath = run("https://staging.example.test/api/not-a-webhook");
   assert.equal(badPath.status, 2);
-  assert.match(badPath.stderr, /endpoint path/);
+  assert.match(badPath.stderr, /URL path must be the BizFlow commerce webhook endpoint/);
 
   const wrongEnvironment = run(`https://staging.example.test${validPath}`, {
     BIZFLOW_WEBHOOK_ENV: "production",
