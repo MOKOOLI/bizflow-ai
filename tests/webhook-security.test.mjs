@@ -72,5 +72,5 @@ test("does not register a duplicate payment-complete email matcher", () => {
   );
 
   assert.doesNotMatch(adapter, /woocommerce_payment_complete/);
-  assert.doesNotMatch(adapter, /function\\s+mark_order_by_email\\s*\\(/);
+  assert.doesNotMatch(adapter, /function\s+mark_order_by_email\s*\(/);
 });
