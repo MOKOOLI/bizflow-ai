@@ -62,6 +62,30 @@ BEGIN
   END;
 END $idempotency$;
 
+-- Simulate a worker crash: the first step succeeded, while the approval step
+-- remained running under an expired execution lease.
+UPDATE workflow_executions
+SET status = 'running', attempt_count = 1,
+    lease_token = 'd0000000-0000-4000-8000-000000000001',
+    lease_expires_at = now() - interval '1 minute'
+WHERE organization_id = '20000000-0000-4000-8000-000000000001'
+  AND id = '80000000-0000-4000-8000-000000000001';
+UPDATE workflow_execution_steps
+SET status = 'succeeded', attempt_count = 1,
+    started_at = now() - interval '12 minutes', finished_at = now() - interval '11 minutes'
+WHERE organization_id = '20000000-0000-4000-8000-000000000001'
+  AND id = 'a0000000-0000-4000-8000-000000000001';
+INSERT INTO workflow_execution_steps
+  (id, organization_id, workflow_execution_id, step_key, step_type,
+   idempotency_key, status, attempt_count, lease_token, started_at)
+VALUES
+  ('a0000000-0000-4000-8000-000000000003',
+   '20000000-0000-4000-8000-000000000001',
+   '80000000-0000-4000-8000-000000000001',
+   'request_human_approval', 'request_human_approval',
+   'step-a-approval', 'running', 1,
+   'd0000000-0000-4000-8000-000000000001', now() - interval '10 minutes');
+
 SET ROLE bizflow_test_app;
 SELECT set_config('app.organization_id','20000000-0000-4000-8000-000000000001',false);
 SELECT set_config('app.worker','true',false);
@@ -70,7 +94,7 @@ DECLARE n integer;
 BEGIN
  SELECT count(*) INTO n FROM workflows; IF n <> 1 THEN RAISE EXCEPTION 'worker workflow tenant leak: %',n; END IF;
  SELECT count(*) INTO n FROM workflow_executions; IF n <> 1 THEN RAISE EXCEPTION 'worker execution tenant leak: %',n; END IF;
- SELECT count(*) INTO n FROM workflow_execution_steps; IF n <> 1 THEN RAISE EXCEPTION 'worker step tenant leak: %',n; END IF;
+ SELECT count(*) INTO n FROM workflow_execution_steps; IF n <> 2 THEN RAISE EXCEPTION 'worker step tenant leak: %',n; END IF;
  SELECT count(*) INTO n FROM customers; IF n <> 0 THEN RAISE EXCEPTION 'worker can read customers'; END IF;
  SELECT count(*) INTO n FROM store_connections; IF n <> 0 THEN RAISE EXCEPTION 'worker can read stores'; END IF;
  SELECT count(*) INTO n FROM commerce_events; IF n <> 0 THEN RAISE EXCEPTION 'worker can read commerce events'; END IF;
@@ -89,7 +113,61 @@ BEGIN
   RAISE EXCEPTION 'worker customer insert unexpectedly succeeded';
  EXCEPTION WHEN insufficient_privilege THEN NULL;
  END;
-END $$;
+ -- A replacement worker reclaims only the expired execution and receives a new fence.
+ UPDATE workflow_executions
+ SET attempt_count = attempt_count + 1,
+     lease_token = 'd0000000-0000-4000-8000-000000000002',
+     lease_expires_at = now() + interval '5 minutes',
+     last_attempt_at = now()
+ WHERE organization_id = '20000000-0000-4000-8000-000000000001'
+   AND id = '80000000-0000-4000-8000-000000000001'
+   AND status = 'running' AND lease_expires_at <= now();
+ GET DIAGNOSTICS n = ROW_COUNT;
+ IF n <> 1 THEN RAISE EXCEPTION 'expired execution was not reclaimed'; END IF;
+ -- A completed step must remain completed; recovery must not replay it.
+ UPDATE workflow_execution_steps
+ SET status = 'running', attempt_count = attempt_count + 1,
+     lease_token = 'd0000000-0000-4000-8000-000000000002'
+ WHERE organization_id = '20000000-0000-4000-8000-000000000001'
+   AND workflow_execution_id = '80000000-0000-4000-8000-000000000001'
+   AND id = 'a0000000-0000-4000-8000-000000000001'
+   AND status IN ('pending', 'failed', 'running');
+ GET DIAGNOSTICS n = ROW_COUNT;
+ IF n <> 0 THEN RAISE EXCEPTION 'successful step was replayed after crash'; END IF;
+ -- The unfinished step is transferred to the new lease and its attempt is advanced.
+ UPDATE workflow_execution_steps
+ SET attempt_count = attempt_count + 1,
+     lease_token = 'd0000000-0000-4000-8000-000000000002',
+     started_at = now(), finished_at = NULL
+ WHERE organization_id = '20000000-0000-4000-8000-000000000001'
+   AND workflow_execution_id = '80000000-0000-4000-8000-000000000001'
+   AND id = 'a0000000-0000-4000-8000-000000000003'
+   AND status = 'running'
+   AND lease_token IS DISTINCT FROM 'd0000000-0000-4000-8000-000000000002'
+   AND attempt_count < max_attempts;
+ GET DIAGNOSTICS n = ROW_COUNT;
+ IF n <> 1 THEN RAISE EXCEPTION 'unfinished step was not recovered'; END IF;
+ -- A stale worker cannot complete a step after the execution has been reclaimed.
+ UPDATE workflow_execution_steps
+ SET status = 'succeeded'
+ WHERE organization_id = '20000000-0000-4000-8000-000000000001'
+   AND workflow_execution_id = '80000000-0000-4000-8000-000000000001'
+   AND id = 'a0000000-0000-4000-8000-000000000003'
+   AND status = 'running'
+   AND lease_token = 'd0000000-0000-4000-8000-000000000001';
+ GET DIAGNOSTICS n = ROW_COUNT;
+ IF n <> 0 THEN RAISE EXCEPTION 'stale worker completed a recovered step'; END IF;
+ -- The current lease can complete the recovered step.
+ UPDATE workflow_execution_steps
+ SET status = 'succeeded', finished_at = now(), lease_token = NULL
+ WHERE organization_id = '20000000-0000-4000-8000-000000000001'
+   AND workflow_execution_id = '80000000-0000-4000-8000-000000000001'
+   AND id = 'a0000000-0000-4000-8000-000000000003'
+   AND status = 'running'
+   AND lease_token = 'd0000000-0000-4000-8000-000000000002';
+ GET DIAGNOSTICS n = ROW_COUNT;
+ IF n <> 1 THEN RAISE EXCEPTION 'current worker could not complete recovered step'; END IF;
+END $;
 
 SELECT set_config('app.worker','false',false);
 SELECT set_config('app.webhook','true',false);
