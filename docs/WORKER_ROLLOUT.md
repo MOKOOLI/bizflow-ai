@@ -18,6 +18,8 @@ The application currently provides:
 
 These endpoints manage state only. They do not execute workflow actions, call external providers, or send customer messages.
 
+An authenticated, read-only dry-run inspection endpoint is also available for a specific execution. It validates the workflow definition and step ledger, reports the next eligible stage or human-approval gate, and explicitly reports that no database writes, provider calls, or customer contact occurred. It is an inspection aid, not an execution engine.
+
 ## Database migration order
 
 For a fresh database, apply the full migration history in numeric order. For an existing database, verify its migration history before applying only the missing migrations.
@@ -57,6 +59,8 @@ Do not enable real execution until all of these are implemented and tested:
 - A dry-run mode and an operator-controlled kill switch.
 
 Email, SMS, WhatsApp, and other external customer communications must remain disabled until their dedicated approval, consent, suppression, and provider-delivery controls are complete.
+
+Before any worker activation, use the dry-run inspection endpoint on a non-production execution and confirm it reports the expected next stage, missing/invalid ledger blockers, and the human-approval gate without changing execution or step rows.
 
 ## Rollout verification
 
