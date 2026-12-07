@@ -438,19 +438,38 @@ export async function POST(request: Request, context: RouteContext) {
 
         let customerName: string | null = null;
         let consent = "unknown";
+        let hasEmailAddress = false;
+        let emailSuppressed = false;
         if (opportunityCustomerId) {
-          const customer = await client.query<{ full_name: string | null; marketing_consent: string }>(
-            "SELECT full_name, marketing_consent FROM customers WHERE id = $1 AND organization_id = $2 LIMIT 1",
+          const customer = await client.query<{
+            full_name: string | null;
+            marketing_consent: string;
+            email_normalized: string | null;
+          }>(
+            "SELECT full_name, marketing_consent, email_normalized FROM customers WHERE id = $1 AND organization_id = $2 LIMIT 1",
             [opportunityCustomerId, organizationId]
           );
           customerName = customer.rows[0]?.full_name ?? null;
           consent = customer.rows[0]?.marketing_consent ?? "unknown";
+          hasEmailAddress = Boolean(customer.rows[0]?.email_normalized);
+          const suppression = await client.query<{ suppressed: boolean }>(
+            `SELECT EXISTS (
+               SELECT 1 FROM customer_contact_suppressions
+               WHERE organization_id = $1 AND customer_id = $2
+                 AND channel = 'email' AND lifted_at IS NULL
+             ) AS suppressed`,
+            [organizationId, opportunityCustomerId]
+          );
+          emailSuppressed = suppression.rows[0]?.suppressed === true;
         }
 
-        const draft = consent === "granted"
+        // A historical marketing-consent flag is not sufficient by itself:
+        // the customer must have an email address and no active email suppression.
+        const emailEligible = consent === "granted" && hasEmailAddress && !emailSuppressed;
+        const draft = emailEligible
           ? `Hi${customerName ? ` ${customerName.split(" ")[0]}` : ""}, you still have items waiting in your checkout. If you'd like to complete your purchase, you can return to your cart whenever it suits you.`
           : null;
-        const opportunityStatus = consent === "granted" ? "approval_pending" : "consent_required";
+        const opportunityStatus = emailEligible ? "approval_pending" : "consent_required";
 
         const opportunity = await client.query<{ id: string }>(
           `INSERT INTO revenue_opportunities

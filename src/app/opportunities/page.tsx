@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { ArrowUpRight, CheckCircle2, Clock3, ShieldCheck, ShoppingBag, UserRound } from "lucide-react";
 import { auth } from "@/lib/auth/server";
 import { query, withTenant } from "@/lib/db";
-import { approveRecoveryDraft, rejectRecoveryDraft } from "./actions";
+import { approveRecoveryDraft, rejectRecoveryDraft, suppressRecoveryEmail } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +16,8 @@ type OpportunityRow = {
   expires_at: string;
   customer_name: string | null;
   customer_email: string | null;
+  customer_id: string | null;
+  email_suppressed: boolean;
   source_name: string;
   draft_message: string | null;
   approval_id: string | null;
@@ -75,6 +77,13 @@ export default async function OpportunitiesPage({ searchParams }: { searchParams
       client.query<OpportunityRow>(
         `SELECT o.id, o.status, o.currency, o.estimated_value, o.opened_at, o.expires_at,
           o.draft_message, c.full_name AS customer_name, c.email_normalized AS customer_email,
+          c.id AS customer_id,
+          EXISTS (
+            SELECT 1 FROM customer_contact_suppressions cs
+            WHERE cs.organization_id = o.organization_id
+              AND cs.customer_id = o.customer_id
+              AND cs.channel = 'email' AND cs.lifted_at IS NULL
+          ) AS email_suppressed,
           s.display_name AS source_name, a.id AS approval_id, a.status AS approval_status
          FROM revenue_opportunities o
          JOIN store_connections s ON s.id = o.store_connection_id
@@ -102,7 +111,7 @@ export default async function OpportunitiesPage({ searchParams }: { searchParams
           <Link href="/integrations" className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-xs font-semibold text-slate-300 hover:bg-white/[0.04]">Manage event sources <ArrowUpRight size={14}/></Link>
         </div>
 
-        {params.decision && <div className="mb-5 rounded-xl border border-emerald-300/20 bg-emerald-300/[0.06] px-4 py-3 text-xs text-emerald-200">{params.decision === "approved" ? "Draft approved. It has not been sent." : "Draft rejected and the workflow proposal was cancelled."}</div>}
+        {params.decision && <div className="mb-5 rounded-xl border border-emerald-300/20 bg-emerald-300/[0.06] px-4 py-3 text-xs text-emerald-200">{params.decision === "approved" ? "Draft approved. It has not been sent." : params.decision === "rejected" ? "Draft rejected and the workflow proposal was cancelled." : "Email contact suppressed. Pending recovery approvals were cancelled."}</div>}
 
         <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           <div className="surface rounded-2xl p-5"><div className="mb-3 flex items-center justify-between text-xs text-slate-400">Open opportunities <ShoppingBag size={15} className="text-emerald-300"/></div><div className="text-3xl font-semibold text-white">{Number(s?.open ?? 0).toLocaleString()}</div><div className="mt-2 text-[10px] text-slate-600">Awaiting eligibility and review</div></div>
@@ -135,11 +144,16 @@ export default async function OpportunitiesPage({ searchParams }: { searchParams
                 <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-semibold text-slate-100">Abandoned checkout</span><span className="rounded-full border border-white/[0.10] px-2.5 py-1 text-[10px] text-slate-400">{item.status.replaceAll("_"," ")}</span></div>
                 <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-slate-500"><span className="flex items-center gap-1.5"><UserRound size={12}/>{item.customer_name || item.customer_email || "Guest / unidentified"}</span><span>{item.source_name}</span><span>{new Date(item.opened_at).toLocaleString()}</span></div>
                 {item.draft_message && <div className="mt-4 rounded-xl border border-white/[0.07] bg-white/[0.025] p-4"><div className="mb-2 text-[9px] font-semibold uppercase tracking-wider text-slate-500">Message draft · not sent</div><p className="text-xs leading-6 text-slate-300">{item.draft_message}</p></div>}
-                {item.status === "consent_required" && <p className="mt-3 text-[11px] text-amber-200">Marketing permission is not recorded. This opportunity is blocked from outbound follow-up.</p>}
+                {item.email_suppressed && <p className="mt-3 text-[11px] text-amber-200">Email contact is suppressed for this customer. Recovery drafts and pending approvals are blocked.</p>}
+                {!item.email_suppressed && item.status === "consent_required" && <p className="mt-3 text-[11px] text-amber-200">Marketing permission, a usable email address, or contact eligibility is missing. This opportunity is blocked from outbound follow-up.</p>}
                 {item.status === "approved_not_sent" && <p className="mt-3 text-[11px] text-emerald-200">Approved by an operator. No message was sent; connect a messaging provider to enable delivery.</p>}
               </div>
               <div className="text-right"><div className="text-xl font-semibold text-white">{item.estimated_value === null ? "—" : Number(item.estimated_value).toLocaleString(undefined,{maximumFractionDigits:2})}</div><div className="text-[10px] text-slate-500">{item.currency ?? "Value unknown"}</div><div className="mt-2 text-[9px] text-slate-600">Expires {new Date(item.expires_at).toLocaleDateString()}</div></div>
             </div>
+            {item.customer_id && !item.email_suppressed && <form action={suppressRecoveryEmail} className="mt-4">
+              <input type="hidden" name="customerId" value={item.customer_id}/>
+              <button className="rounded-lg border border-amber-300/20 px-3 py-2 text-[10px] font-medium text-amber-200 hover:bg-amber-300/[0.06]">Suppress email contact</button>
+            </form>}
             {item.approval_id && item.approval_status === "pending" && item.status === "approval_pending" && <div className="mt-4 flex flex-wrap gap-2 border-t border-white/[0.06] pt-4">
               <form action={approveRecoveryDraft}><input type="hidden" name="approvalId" value={item.approval_id}/><button className="rounded-lg bg-emerald-300 px-4 py-2 text-[11px] font-semibold text-[#071411]">Approve draft (not send)</button></form>
               <form action={rejectRecoveryDraft}><input type="hidden" name="approvalId" value={item.approval_id}/><button className="rounded-lg border border-white/10 px-4 py-2 text-[11px] font-medium text-slate-300 hover:bg-white/[0.04]">Reject</button></form>
