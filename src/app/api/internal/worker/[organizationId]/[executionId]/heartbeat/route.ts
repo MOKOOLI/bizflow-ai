@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { withWebhook } from "@/lib/db";
+import { withWorker } from "@/lib/db";
 import { getWorkerAuthorizationStatus, isWorkerUuid } from "@/lib/worker-auth";
 
 export const runtime = "nodejs";
@@ -33,7 +33,7 @@ export async function POST(
   }
 
   try {
-    const renewed = await withWebhook(organizationId, async (client) =>
+    const renewed = await withWorker(organizationId, async (client) =>
       client.query<{ lease_expires_at: string }>(
         `UPDATE workflow_executions
          SET lease_expires_at = now() + interval '5 minutes'
