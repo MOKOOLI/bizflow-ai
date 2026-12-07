@@ -32,7 +32,7 @@ export default async function EventsPage() {
          JOIN store_connections s ON s.id = e.store_connection_id
          ORDER BY e.received_at DESC
          LIMIT 100`
-      )
+      ),
       client.query<{
         active_sources: string;
         invalid_signatures: string;
