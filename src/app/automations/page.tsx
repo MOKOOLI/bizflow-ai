@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Activity, ArrowUpRight, Bot, Clock3, Workflow } from "lucide-react";
+import { Activity, ArrowUpRight, Bot, Clock3, Workflow, Zap } from "lucide-react";
 import { auth } from "@/lib/auth/server";
 import { query, withTenant } from "@/lib/db";
+
 
 export const dynamic = "force-dynamic";
 
