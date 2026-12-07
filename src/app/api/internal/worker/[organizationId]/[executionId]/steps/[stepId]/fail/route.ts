@@ -50,6 +50,9 @@ export async function POST(
     return NextResponse.json({ error: "Unsupported error code" }, { status: 400 });
   }
 
+  const errorCode = body.error_code as keyof typeof SAFE_ERROR_MESSAGES;
+  const leaseToken = body.lease_token;
+
   try {
     const failed = await withWorker(organizationId, async (client) => {
       const execution = await client.query(
@@ -58,7 +61,7 @@ export async function POST(
            AND status = 'running' AND lease_token = $3
            AND lease_expires_at > now()
          FOR UPDATE`,
-        [organizationId, executionId, body.lease_token]
+        [organizationId, executionId, leaseToken]
       );
       if (execution.rowCount !== 1) return null;
 
@@ -73,7 +76,7 @@ export async function POST(
          WHERE organization_id = $1 AND workflow_execution_id = $2 AND id = $3
            AND status = 'running' AND lease_token = $6
          RETURNING id, step_key, status, attempt_count, max_attempts`,
-        [organizationId, executionId, stepId, body.error_code, SAFE_ERROR_MESSAGES[body.error_code], body.lease_token]
+        [organizationId, executionId, stepId, errorCode, SAFE_ERROR_MESSAGES[errorCode], leaseToken]
       );
     });
 
