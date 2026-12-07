@@ -9,11 +9,25 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: bizflow_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d bizflow_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
-      # Non-production placeholders let Next.js evaluate the auth module during CI builds.
+      # CI-only local PostgreSQL; never points to a production database.
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/bizflow_test
       NEON_AUTH_BASE_URL: https://auth.example.invalid
       NEON_AUTH_COOKIE_SECRET: ci-only-placeholder-secret-not-used-outside-tests-1234567890
-      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -23,6 +37,18 @@ jobs:
           php-version: '8.3'
       - name: Validate WooCommerce adapter PHP syntax
         run: php -l integrations/woocommerce-bizflow-abandonment/bizflow-woocommerce-abandonment.php
+      - name: Setup PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Apply migrations to ephemeral PostgreSQL
+        run: |
+          for migration in db/migrations/*.sql; do
+            echo "Applying $migration"
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
+          done
+      - name: PostgreSQL RLS integration tests
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/postgres-rls.integration.sql
       - name: Setup Node
         uses: actions/setup-node@v5
         with:
