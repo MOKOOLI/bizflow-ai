@@ -141,5 +141,5 @@ export async function suppressRecoveryEmail(formData: FormData) {
 
   revalidatePath("/opportunities");
   revalidatePath("/customers");
-  redirect("/opportunities?suppressed=email");
+  redirect("/opportunities?decision=suppressed");
 }
