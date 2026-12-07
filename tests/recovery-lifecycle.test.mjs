@@ -27,6 +27,8 @@ test("expired opportunities expire pending approvals and cancel waiting executio
     assert.match(source, /Recovery opportunity expired before any outbound action/);
     assert.match(source, /OPPORTUNITY_EXPIRED/);
     assert.match(source, /ar\.status IN \('pending', 'approved'\)/);
+    assert.match(source, /UPDATE workflow_execution_steps step/);
+    assert.match(source, /invalidated_by/);
   }
 });
 

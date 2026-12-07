@@ -207,6 +207,21 @@ export async function POST(request: Request, context: RouteContext) {
                SELECT id::text FROM expired_opportunities
              )
            RETURNING ar.workflow_execution_id
+         ), expired_steps AS (
+           UPDATE workflow_execution_steps step
+           SET status = 'cancelled',
+               finished_at = now(),
+               error_code = 'OPPORTUNITY_EXPIRED',
+               error_message = 'Recovery opportunity expired before any outbound recovery action.',
+               result_snapshot = COALESCE(step.result_snapshot, '{}'::jsonb) ||
+                 jsonb_build_object('invalidated_by', 'opportunity_expired'),
+               updated_at = now()
+           FROM expired_approvals ea
+           WHERE step.organization_id = $1
+             AND step.workflow_execution_id = ea.workflow_execution_id
+             AND step.step_key = 'request_human_approval'
+             AND step.status IN ('waiting_approval', 'succeeded')
+           RETURNING step.id
          )
          UPDATE workflow_executions we
          SET status = 'cancelled',
@@ -355,6 +370,21 @@ export async function POST(request: Request, context: RouteContext) {
                      SELECT id::text FROM recovered_opportunity
                    )
                  RETURNING ar.workflow_execution_id
+               ), cancelled_steps AS (
+                 UPDATE workflow_execution_steps step
+                 SET status = 'cancelled',
+                     finished_at = now(),
+                     error_code = 'CHECKOUT_RECOVERED',
+                     error_message = 'Checkout converted before any outbound recovery action.',
+                     result_snapshot = COALESCE(step.result_snapshot, '{}'::jsonb) ||
+                       jsonb_build_object('invalidated_by', 'paid_order'),
+                     updated_at = now()
+                 FROM cancelled_approvals ca
+                 WHERE step.organization_id = $1
+                   AND step.workflow_execution_id = ca.workflow_execution_id
+                   AND step.step_key = 'request_human_approval'
+                   AND step.status IN ('waiting_approval', 'succeeded')
+                 RETURNING step.id
                ), cancelled_executions AS (
                  UPDATE workflow_executions we
                  SET status = 'cancelled',
@@ -535,13 +565,46 @@ export async function POST(request: Request, context: RouteContext) {
                JSON.stringify({ opportunity_id: opportunity.rows[0].id, estimated_value: amount, currency, draft_version: draftVersion, draft_hash: draftHash })]
             );
             if (execution.rows[0]) {
-              await client.query(
+              const approval = await client.query<{ id: string }>(
                 `INSERT INTO approval_requests
                   (organization_id, workflow_execution_id, action_type, action_payload)
-                 VALUES ($1, $2, 'review_recovery_draft', $3::jsonb)`,
+                 VALUES ($1, $2, 'review_recovery_draft', $3::jsonb)
+                 RETURNING id`,
                 [organizationId, execution.rows[0].id,
                  JSON.stringify({ opportunity_id: opportunity.rows[0].id, message: draft, draft_version: draftVersion, draft_hash: draftHash, channel: "not_configured", send_enabled: false })]
               );
+              if (approval.rows[0]) {
+                await client.query(
+                  `INSERT INTO workflow_execution_steps
+                    (organization_id, workflow_execution_id, step_key, step_type, idempotency_key,
+                     status, attempt_count, input_snapshot, result_snapshot, started_at, finished_at)
+                   VALUES
+                    ($1, $2, 'prepare_recovery_draft', 'prepare_recovery_draft', $3,
+                     'succeeded', 1, $4::jsonb, $5::jsonb, now(), now()),
+                    ($1, $2, 'request_human_approval', 'request_human_approval', $6,
+                     'waiting_approval', 0, $7::jsonb, NULL, now(), NULL)
+                   ON CONFLICT (organization_id, workflow_execution_id, step_key) DO NOTHING`,
+                  [
+                    organizationId,
+                    execution.rows[0].id,
+                    `recovery:${execution.rows[0].id}:prepare_recovery_draft`,
+                    JSON.stringify({ opportunity_id: opportunity.rows[0].id }),
+                    JSON.stringify({
+                      draft_version: draftVersion,
+                      draft_hash: draftHash,
+                      prepared_by: "signed_commerce_webhook",
+                      outbound_enabled: false
+                    }),
+                    `recovery:${execution.rows[0].id}:request_human_approval`,
+                    JSON.stringify({
+                      approval_id: approval.rows[0].id,
+                      opportunity_id: opportunity.rows[0].id,
+                      draft_version: draftVersion,
+                      draft_hash: draftHash
+                    })
+                  ]
+                );
+              }
             }
           }
         }

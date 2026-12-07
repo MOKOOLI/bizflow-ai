@@ -123,6 +123,38 @@ async function decideApproval(formData: FormData, decision: "approved" | "reject
     const row = approval.rows[0];
     if (!row) throw new Error("This approval is no longer pending.");
 
+    const approvalStepStatus = decision === "approved" ? "succeeded" : "cancelled";
+    const approvalStep = await client.query<{ id: string }>(
+      `UPDATE workflow_execution_steps
+       SET status = $1,
+           finished_at = now(),
+           result_snapshot = COALESCE(result_snapshot, '{}'::jsonb) || $4::jsonb,
+           error_code = $5,
+           error_message = $6,
+           updated_at = now()
+       WHERE organization_id = $2
+         AND workflow_execution_id = $3
+         AND step_key = 'request_human_approval'
+         AND status = 'waiting_approval'
+       RETURNING id`,
+      [
+        approvalStepStatus,
+        account.primary_organization_id,
+        row.workflow_execution_id,
+        JSON.stringify({
+          approval_id: approvalId,
+          decision,
+          draft_version: currentOpportunity.draft_version,
+          outbound_enabled: false
+        }),
+        decision === "approved" ? null : "HUMAN_REJECTED",
+        decision === "approved" ? null : "Recovery draft rejected by workspace operator."
+      ]
+    );
+    if (approvalStep.rowCount !== 1) {
+      throw new Error("The human-approval step is missing or no longer waiting for a decision.");
+    }
+
     const opportunityId = row.action_payload?.opportunity_id;
     if (opportunityId) {
       await client.query(
@@ -130,27 +162,31 @@ async function decideApproval(formData: FormData, decision: "approved" | "reject
         [decision === "approved" ? "approved_not_sent" : "dismissed", opportunityId, account.primary_organization_id]
       );
     }
-    await client.query(
+    const completedExecution = await client.query<{ id: string }>(
       `UPDATE workflow_executions
        SET status = $1,
            finished_at = now(),
            result_snapshot = COALESCE(result_snapshot, '{}'::jsonb) || $3::jsonb
-       WHERE id = $2 AND organization_id = $4 AND status = 'waiting_approval'`,
+       WHERE id = $2 AND organization_id = $4 AND status = 'waiting_approval'
+       RETURNING id`,
       [
         decision === "approved" ? "succeeded" : "cancelled",
         row.workflow_execution_id,
         JSON.stringify({
           approval_id: approvalId,
-          draft_version: eligibleOpportunity.rows[0].draft_version,
+          draft_version: currentOpportunity.draft_version,
           outbound_enabled: false
         }),
         account.primary_organization_id
       ]
     );
+    if (completedExecution.rowCount !== 1) {
+      throw new Error("Workflow execution is no longer waiting for human approval.");
+    }
     await client.query(
       `INSERT INTO audit_logs (organization_id, actor_user_id, action, target_type, target_id, outcome, metadata)
        VALUES ($1, $2, $3, 'approval_request', $4, 'success', $5::jsonb)`,
-      [account.primary_organization_id, account.id, decision === "approved" ? "recovery_draft.approved" : "recovery_draft.rejected", approvalId, JSON.stringify({ opportunity_id: opportunityId ?? null, draft_version: eligibleOpportunity.rows[0].draft_version, outbound_sent: false })]
+      [account.primary_organization_id, account.id, decision === "approved" ? "recovery_draft.approved" : "recovery_draft.rejected", approvalId, JSON.stringify({ opportunity_id: opportunityId ?? null, draft_version: currentOpportunity.draft_version, outbound_sent: false })]
     );
   });
 
@@ -218,6 +254,21 @@ export async function suppressRecoveryEmail(formData: FormData) {
              SELECT id::text FROM blocked_opportunities
            )
          RETURNING workflow_execution_id
+       ), cancelled_steps AS (
+         UPDATE workflow_execution_steps step
+         SET status = 'cancelled',
+             finished_at = now(),
+             error_code = 'CONTACT_SUPPRESSED',
+             error_message = 'Email contact suppressed by workspace operator.',
+             result_snapshot = COALESCE(step.result_snapshot, '{}'::jsonb) ||
+               jsonb_build_object('invalidated_by', 'contact_suppression'),
+             updated_at = now()
+         FROM cancelled_approvals ca
+         WHERE step.organization_id = $1
+           AND step.workflow_execution_id = ca.workflow_execution_id
+           AND step.step_key = 'request_human_approval'
+           AND step.status IN ('waiting_approval', 'succeeded')
+         RETURNING step.id
        )
        UPDATE workflow_executions we
        SET status = 'cancelled', finished_at = now(),
