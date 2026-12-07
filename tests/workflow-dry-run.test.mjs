@@ -61,8 +61,29 @@ test("dry run reports already-running and completed executions", () => {
     steps: [step("prepare_recovery_draft", "running"), step("request_human_approval", "pending")]
   }));
   assert.equal(running.decision, "in_progress");
-  const completed = buildWorkflowDryRunReport(input({ executionStatus: "succeeded" }));
+  const completed = buildWorkflowDryRunReport(input({
+    executionStatus: "succeeded",
+    steps: [step("prepare_recovery_draft", "succeeded"), step("request_human_approval", "succeeded")]
+  }));
   assert.equal(completed.decision, "already_complete");
+});
+
+test("dry run rejects succeeded executions with unfinished or missing ledger steps", () => {
+  const unfinished = buildWorkflowDryRunReport(input({
+    executionStatus: "succeeded",
+    steps: [step("prepare_recovery_draft", "succeeded"), step("request_human_approval", "pending")]
+  }));
+  assert.equal(unfinished.valid, false);
+  assert.equal(unfinished.decision, "blocked");
+  assert.ok(unfinished.blockers.some((item) => item.includes("marked succeeded before every expected workflow step")));
+
+  const missing = buildWorkflowDryRunReport(input({
+    executionStatus: "succeeded",
+    steps: [step("prepare_recovery_draft", "succeeded")]
+  }));
+  assert.equal(missing.valid, false);
+  assert.equal(missing.decision, "blocked");
+  assert.ok(missing.blockers.some((item) => item.includes("Missing step ledger row")));
 });
 
 test("dry run fails closed on unsupported definitions, triggers, and missing ledger rows", () => {
