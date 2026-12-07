@@ -5,6 +5,7 @@ import { decryptSecret, verifyWebhookSignature } from "@/lib/integrations/crypto
 import { stripSensitiveWebhookFields } from "@/lib/integrations/webhook-payload";
 import { normalizeExternalCustomerId } from "@/lib/integrations/customer-identity";
 import { isPaidCommerceOrderStatus } from "@/lib/integrations/order-status";
+import { isSupportedWorkflowTrigger, isWorkflowDefinitionV1 } from "@/lib/workflow-definition";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -483,15 +484,30 @@ export async function POST(request: Request, context: RouteContext) {
         );
 
         if (opportunity.rows[0] && consent === "granted") {
+          const workflowTrigger = "commerce.checkout_abandoned";
+          const workflowDefinition = {
+            schema_version: 1,
+            approval_required: true,
+            outbound_enabled: false,
+            attribution_window_hours: 72,
+            steps: [
+              { key: "prepare_recovery_draft", type: "prepare_recovery_draft" },
+              { key: "request_human_approval", type: "request_human_approval" }
+            ]
+          };
+          if (!isSupportedWorkflowTrigger(workflowTrigger) || !isWorkflowDefinitionV1(workflowDefinition)) {
+            throw new Error("Unsupported recovery workflow definition");
+          }
+
           const workflow = await client.query<{ id: string }>(
             `INSERT INTO workflows
               (organization_id, name, workflow_key, description, trigger_type, status, definition)
              VALUES ($1, 'Abandoned checkout recovery', 'abandoned_checkout_recovery',
                'Prepare a consent-aware recovery draft and require human approval before any outbound action.',
-               'commerce.checkout_abandoned', 'active', $2::jsonb)
+               $2, 'active', $3::jsonb)
              ON CONFLICT (organization_id, workflow_key) DO UPDATE SET updated_at = now()
              RETURNING id`,
-            [organizationId, JSON.stringify({ approval_required: true, outbound_enabled: false, attribution_window_hours: 72 })]
+            [organizationId, workflowTrigger, JSON.stringify(workflowDefinition)]
           );
           let workflowId = workflow.rows[0]?.id;
           if (!workflowId) {
