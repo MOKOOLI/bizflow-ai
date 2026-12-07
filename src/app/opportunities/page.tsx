@@ -39,7 +39,7 @@ export default async function OpportunitiesPage({ searchParams }: { searchParams
           count(*) FILTER (WHERE o.status = 'consent_required')::text AS consent,
           count(*) FILTER (WHERE o.status = 'approval_pending')::text AS pending,
           count(*) FILTER (WHERE o.status = 'approved_not_sent')::text AS approved,
-          count(*) FILTER (
+          count(DISTINCT o.recovered_order_id) FILTER (
             WHERE o.status = 'recovered'
               AND EXISTS (
                 SELECT 1 FROM commerce_orders co
@@ -56,17 +56,21 @@ export default async function OpportunitiesPage({ searchParams }: { searchParams
          GROUP BY currency ORDER BY currency NULLS LAST`
       ),
       client.query<{ currency: string | null; amount: string; orders: string }>(
-        `SELECT co.currency,
-                COALESCE(sum(co.total_amount), 0)::text AS amount,
-                count(DISTINCT co.id)::text AS orders
-         FROM revenue_opportunities o
-         JOIN commerce_orders co
-           ON co.id = o.recovered_order_id
-          AND co.organization_id = o.organization_id
-         WHERE o.status = 'recovered'
-           AND lower(co.order_status) IN ('processing', 'completed')
-         GROUP BY co.currency
-         ORDER BY co.currency NULLS LAST`
+        `WITH paid_attributed_orders AS (
+           SELECT DISTINCT co.id, co.currency, co.total_amount
+           FROM revenue_opportunities o
+           JOIN commerce_orders co
+             ON co.id = o.recovered_order_id
+            AND co.organization_id = o.organization_id
+           WHERE o.status = 'recovered'
+             AND lower(co.order_status) IN ('processing', 'completed')
+         )
+         SELECT currency,
+                COALESCE(sum(total_amount), 0)::text AS amount,
+                count(*)::text AS orders
+         FROM paid_attributed_orders
+         GROUP BY currency
+         ORDER BY currency NULLS LAST`
       ),
       client.query<OpportunityRow>(
         `SELECT o.id, o.status, o.currency, o.estimated_value, o.opened_at, o.expires_at,
