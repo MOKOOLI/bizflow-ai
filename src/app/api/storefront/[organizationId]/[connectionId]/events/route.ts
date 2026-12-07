@@ -139,6 +139,21 @@ export async function POST(request: Request, context: Context) {
                SELECT id::text FROM expired_opportunities
              )
            RETURNING ar.workflow_execution_id
+         ), expired_steps AS (
+           UPDATE workflow_execution_steps step
+           SET status = 'cancelled',
+               finished_at = now(),
+               error_code = 'OPPORTUNITY_EXPIRED',
+               error_message = 'Recovery opportunity expired before any outbound recovery action.',
+               result_snapshot = COALESCE(step.result_snapshot, '{}'::jsonb) ||
+                 jsonb_build_object('invalidated_by', 'opportunity_expired'),
+               updated_at = now()
+           FROM expired_approvals ea
+           WHERE step.organization_id = $1
+             AND step.workflow_execution_id = ea.workflow_execution_id
+             AND step.step_key = 'request_human_approval'
+             AND step.status IN ('waiting_approval', 'succeeded')
+           RETURNING step.id
          )
          UPDATE workflow_executions we
          SET status = 'cancelled',
