@@ -22,7 +22,7 @@ test("worker claim is secret-gated and validates tenant identity", () => {
 });
 
 test("worker claims are tenant-scoped, atomic, bounded, and recover expired leases", () => {
-  assert.match(route, /withWebhook\(organizationId/);
+  assert.match(route, /withWorker\(organizationId/);
   assert.match(route, /we\.organization_id = \$1/);
   assert.match(route, /FOR UPDATE OF we SKIP LOCKED/);
   assert.match(route, /LIMIT 10/);
@@ -40,5 +40,5 @@ test("worker lease schema adds bounded retries and claim indexes without changin
   assert.match(migration, /status = 'running' AND lease_expires_at IS NULL/);
   assert.match(migration, /workflow_executions_claim_idx/);
   assert.match(migration, /workflow_executions_expired_lease_idx/);
-  assert.match(db, /export async function withWebhook/);
+  assert.match(db, /export async function withWorker/);
 });

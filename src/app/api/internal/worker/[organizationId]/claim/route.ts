@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { withWebhook } from "@/lib/db";
+import { withWorker } from "@/lib/db";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,7 +37,7 @@ export async function POST(
   }
 
   try {
-    const claimed = await withWebhook(organizationId, async (client) => {
+    const claimed = await withWorker(organizationId, async (client) => {
       // Mark exhausted work terminal before claiming. Waiting approvals are never
       // eligible for dispatch, and paused workflows are deliberately left untouched.
       await client.query(
