@@ -38,9 +38,16 @@ WITH stale_approvals AS (
       decision_note = 'Draft version could not be verified during approval versioning rollout.'
   WHERE ar.action_type = 'review_recovery_draft'
     AND ar.status IN ('pending', 'approved')
-    AND (
-      ar.action_payload->>'draft_version' IS NULL
-      OR ar.action_payload->>'draft_hash' IS NULL
+    AND NOT EXISTS (
+      SELECT 1
+      FROM revenue_opportunities opportunity
+      WHERE opportunity.organization_id = ar.organization_id
+        AND opportunity.id::text = ar.action_payload->>'opportunity_id'
+        AND opportunity.draft_message IS NOT NULL
+        AND ar.action_payload->>'message' = opportunity.draft_message
+        AND ar.action_payload->>'draft_version' = opportunity.draft_version::text
+        AND ar.action_payload->>'draft_hash' =
+          encode(digest(opportunity.draft_message, 'sha256'), 'hex')
     )
   RETURNING ar.organization_id, ar.workflow_execution_id,
             ar.action_payload->>'opportunity_id' AS opportunity_id
