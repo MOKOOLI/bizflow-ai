@@ -144,6 +144,13 @@ export function buildWorkflowDryRunReport(input: WorkflowDryRunInput): WorkflowD
   if (blockers.length === 0) {
     if (input.executionStatus === "queued" || input.executionStatus === "failed") {
       decision = "awaiting_worker_claim";
+    } else if (input.executionStatus === "waiting_approval") {
+      if (draft?.status === "succeeded" && approval?.status === "waiting_approval") {
+        decision = "human_gate";
+        nextStep = approval.key;
+      } else {
+        blockers.push("Execution is waiting for approval but its step ledger is inconsistent.");
+      }
     } else if (input.executionStatus !== "running") {
       blockers.push("Execution is not in a claimable or running state.");
     } else if (draft?.status === "running") {
