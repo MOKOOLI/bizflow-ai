@@ -5,7 +5,8 @@
 -- Normalize the reserved abandoned-checkout workflow to the exact supported v1
 -- definition. Older storefront integrations created an incomplete definition.
 UPDATE workflows
-SET definition = '{
+SET trigger_type = 'commerce.checkout_abandoned',
+    definition = '{
   "schema_version": 1,
   "approval_required": true,
   "outbound_enabled": false,
@@ -21,7 +22,11 @@ WHERE workflow_key = 'abandoned_checkout_recovery'
   AND (
     trigger_type IS DISTINCT FROM 'commerce.checkout_abandoned'
     OR jsonb_typeof(definition) IS DISTINCT FROM 'object'
-    OR (SELECT count(*) FROM jsonb_object_keys(definition)) <> 5
+    OR CASE
+      WHEN jsonb_typeof(definition) = 'object'
+        THEN (SELECT count(*) FROM jsonb_object_keys(definition)) <> 5
+      ELSE true
+    END
     OR definition->>'schema_version' IS DISTINCT FROM '1'
     OR definition->>'approval_required' IS DISTINCT FROM 'true'
     OR definition->>'outbound_enabled' IS DISTINCT FROM 'false'
