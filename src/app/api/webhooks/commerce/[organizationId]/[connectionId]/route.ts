@@ -184,6 +184,40 @@ export async function POST(request: Request, context: RouteContext) {
         );
       }
 
+      // Expire stale recovery opportunities and close their pending human approvals.
+      // This lazy, tenant-scoped sweep runs only after a trusted event is authenticated.
+      await client.query(
+        `WITH expired_opportunities AS (
+           UPDATE revenue_opportunities
+           SET status = 'expired', updated_at = now()
+           WHERE organization_id = $1
+             AND status IN ('open', 'consent_required', 'approval_pending', 'approved_not_sent')
+             AND expires_at <= now()
+           RETURNING id
+         ), expired_approvals AS (
+           UPDATE approval_requests ar
+           SET status = 'expired',
+               decided_at = now(),
+               decision_note = 'Recovery opportunity expired before review.'
+           WHERE ar.organization_id = $1
+             AND ar.status = 'pending'
+             AND ar.action_payload->>'opportunity_id' IN (
+               SELECT id::text FROM expired_opportunities
+             )
+           RETURNING ar.workflow_execution_id
+         )
+         UPDATE workflow_executions we
+         SET status = 'cancelled',
+             finished_at = now(),
+             error_code = 'OPPORTUNITY_EXPIRED',
+             error_message = 'Recovery opportunity expired before approval.'
+         FROM expired_approvals ea
+         WHERE we.id = ea.workflow_execution_id
+           AND we.organization_id = $1
+           AND we.status = 'waiting_approval'`,
+        [organizationId]
+      );
+
       let normalizedOrder = false;
       let recoveredOpportunity = false;
       if (inserted.rows[0] && eventType.toLowerCase().includes("order")) {
@@ -299,15 +333,39 @@ export async function POST(request: Request, context: RouteContext) {
                  ORDER BY opened_at DESC
                  LIMIT 1
                  FOR UPDATE
+               ), recovered_opportunity AS (
+                 UPDATE revenue_opportunities ro
+                 SET status = 'recovered',
+                     recovered_order_id = matched_order.id,
+                     recovered_at = $5,
+                     updated_at = now()
+                 FROM candidate, matched_order
+                 WHERE ro.id = candidate.id
+                 RETURNING ro.id
+               ), cancelled_approvals AS (
+                 UPDATE approval_requests ar
+                 SET status = 'cancelled',
+                     decided_at = now(),
+                     decision_note = 'Checkout converted to a paid order before approval.'
+                 WHERE ar.organization_id = $1
+                   AND ar.status = 'pending'
+                   AND ar.action_payload->>'opportunity_id' IN (
+                     SELECT id::text FROM recovered_opportunity
+                   )
+                 RETURNING ar.workflow_execution_id
+               ), cancelled_executions AS (
+                 UPDATE workflow_executions we
+                 SET status = 'cancelled',
+                     finished_at = now(),
+                     error_code = 'CHECKOUT_RECOVERED',
+                     error_message = 'Checkout converted before recovery approval.'
+                 FROM cancelled_approvals ca
+                 WHERE we.id = ca.workflow_execution_id
+                   AND we.organization_id = $1
+                   AND we.status = 'waiting_approval'
+                 RETURNING we.id
                )
-               UPDATE revenue_opportunities ro
-               SET status = 'recovered',
-                   recovered_order_id = matched_order.id,
-                   recovered_at = $5,
-                   updated_at = now()
-               FROM candidate, matched_order
-               WHERE ro.id = candidate.id
-               RETURNING ro.id`,
+               SELECT id FROM recovered_opportunity`,
               [organizationId, connectionId, externalOrderId, customerId, placedAt]
             );
             recoveredOpportunity = recovered.rows.length > 0;
