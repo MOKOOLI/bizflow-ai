@@ -44,7 +44,7 @@ INSERT INTO approval_requests (id,organization_id,workflow_execution_id,action_t
 
 -- The database must reject a second step identity/idempotency key even if
 -- application-level initialization is retried concurrently.
-DO $
+DO $idempotency$
 BEGIN
   BEGIN
     INSERT INTO workflow_execution_steps
@@ -60,7 +60,7 @@ BEGIN
   EXCEPTION WHEN unique_violation THEN
     NULL;
   END;
-END $;
+END $idempotency$;
 
 SET ROLE bizflow_test_app;
 SELECT set_config('app.organization_id','20000000-0000-4000-8000-000000000001',false);
