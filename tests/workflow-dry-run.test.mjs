@@ -45,6 +45,17 @@ test("dry run stops at the human approval gate after draft preparation", () => {
   assert.equal(report.safety.approval_bypassed, false);
 });
 
+test("dry run preserves the human approval gate for a persisted waiting_approval execution", () => {
+  const report = buildWorkflowDryRunReport(input({
+    executionStatus: "waiting_approval",
+    steps: [step("prepare_recovery_draft", "succeeded"), step("request_human_approval", "waiting_approval")]
+  }));
+  assert.equal(report.valid, true);
+  assert.equal(report.decision, "human_gate");
+  assert.equal(report.next_step, "request_human_approval");
+  assert.equal(report.safety.approval_bypassed, false);
+});
+
 test("dry run reports already-running and completed executions", () => {
   const running = buildWorkflowDryRunReport(input({
     steps: [step("prepare_recovery_draft", "running"), step("request_human_approval", "pending")]

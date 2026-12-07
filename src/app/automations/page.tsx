@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Activity, ArrowUpRight, Bot, Clock3, Workflow, Zap } from "lucide-react";
 import { auth } from "@/lib/auth/server";
 import { query, withTenant } from "@/lib/db";
+import { buildWorkflowDryRunReport, type DryRunStep } from "@/lib/workflow-dry-run";
 
 
 export const dynamic = "force-dynamic";
@@ -69,15 +70,46 @@ export default async function AutomationsPage() {
       error_code: string | null;
       created_at: string;
       finished_at: string | null;
+      workflow_status: string;
+      trigger_type: string;
+      definition: unknown;
     }>(
       `SELECT we.id, w.name AS workflow_name, we.status, we.attempt_count,
-              we.error_code, we.created_at, we.finished_at
+              we.error_code, we.created_at, we.finished_at,
+              w.status AS workflow_status, w.trigger_type, w.definition
        FROM workflow_executions we
        INNER JOIN workflows w
          ON w.id = we.workflow_id AND w.organization_id = we.organization_id
        ORDER BY we.created_at DESC
        LIMIT 12`
     );
+    const executionIds = recentExecutions.rows.map((run) => run.id);
+    const stepRows = executionIds.length
+      ? await client.query<DryRunStep & { workflow_execution_id: string }>(
+          `SELECT workflow_execution_id, id, step_key, step_type, status, attempt_count, max_attempts
+           FROM workflow_execution_steps
+           WHERE organization_id = $1 AND workflow_execution_id = ANY($2::uuid[])
+           ORDER BY created_at ASC, step_key ASC`,
+          [account.primary_organization_id, executionIds]
+        )
+      : { rows: [] as Array<DryRunStep & { workflow_execution_id: string }> };
+    const stepsByExecution = new Map<string, DryRunStep[]>();
+    for (const step of stepRows.rows) {
+      const current = stepsByExecution.get(step.workflow_execution_id) ?? [];
+      current.push(step);
+      stepsByExecution.set(step.workflow_execution_id, current);
+    }
+    const dryRunReports = recentExecutions.rows.map((run) => ({
+      executionId: run.id,
+      workflowName: run.workflow_name,
+      report: buildWorkflowDryRunReport({
+        executionStatus: run.status,
+        workflowStatus: run.workflow_status,
+        triggerType: run.trigger_type,
+        definition: run.definition,
+        steps: stepsByExecution.get(run.id) ?? []
+      })
+    }));
     const counts = executionCounts.rows[0];
     return {
       workflows: result.rows,
@@ -90,7 +122,8 @@ export default async function AutomationsPage() {
         failed: Number(counts?.failed ?? 0),
         cancelled: Number(counts?.cancelled ?? 0)
       },
-      recentExecutions: recentExecutions.rows
+      recentExecutions: recentExecutions.rows,
+      dryRunReports
     };
   });
   const workflows = data.workflows;
@@ -190,6 +223,44 @@ export default async function AutomationsPage() {
               ))}
             </div>
           )}
+        </section>
+
+        <section className="surface mt-5 overflow-hidden rounded-2xl">
+          <div className="border-b border-white/[0.07] px-5 py-4">
+            <h2 className="text-sm font-semibold text-slate-100">Workflow dry-run inspection</h2>
+            <p className="mt-1 text-[10px] text-slate-500">Read-only readiness checks for the latest execution records</p>
+          </div>
+          {data.dryRunReports.length === 0 ? (
+            <p className="px-5 py-8 text-center text-xs text-slate-500">Dry-run reports will appear when workflow executions exist.</p>
+          ) : (
+            <div className="divide-y divide-white/[0.06]">
+              {data.dryRunReports.map(({ executionId, workflowName, report }) => (
+                <div key={executionId} className="px-5 py-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-slate-200">{workflowName}</div>
+                      <div className="mt-1 font-mono text-[10px] text-slate-600">{executionId}</div>
+                    </div>
+                    <span className={`rounded-full border px-2.5 py-1 text-[10px] ${report.valid ? "border-emerald-300/20 bg-emerald-300/[0.06] text-emerald-200" : "border-amber-300/20 bg-amber-300/[0.06] text-amber-200"}`}>{statusLabel(report.decision)}</span>
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-slate-500">
+                    <span>Next stage: {report.next_step ?? "None"}</span>
+                    <span>Steps: {report.steps.length}</span>
+                    <span>{report.valid ? "No blockers detected" : `${report.blockers.length} blocker(s)`}</span>
+                  </div>
+                  {report.blockers.length > 0 ? (
+                    <ul className="mt-2 space-y-1 text-[10px] text-amber-200/80">
+                      {report.blockers.slice(0, 3).map((blocker) => <li key={blocker}>• {blocker}</li>)}
+                    </ul>
+                  ) : null}
+                  {report.decision === "human_gate" ? <p className="mt-2 text-[10px] text-amber-200">Human approval remains mandatory before this workflow can proceed.</p> : null}
+                </div>
+              ))}
+            </div>
+          )}
+          <p className="border-t border-white/[0.06] px-5 py-3 text-[10px] leading-5 text-slate-500">
+            Inspection only: no database writes, provider calls, customer contact, or approval bypass. This dashboard never exposes the worker secret.
+          </p>
         </section>
 
         <section className="surface mt-5 overflow-hidden rounded-2xl">
