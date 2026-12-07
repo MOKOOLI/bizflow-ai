@@ -37,6 +37,7 @@ test("worker lease schema adds bounded retries and claim indexes without changin
   assert.match(migration, /ADD COLUMN IF NOT EXISTS lease_token uuid/);
   assert.match(migration, /next_attempt_at timestamptz NOT NULL DEFAULT now\(\)/);
   assert.match(migration, /max_attempts BETWEEN 1 AND 10/);
+  assert.match(migration, /status = 'running' AND lease_expires_at IS NULL/);
   assert.match(migration, /workflow_executions_claim_idx/);
   assert.match(migration, /workflow_executions_expired_lease_idx/);
   assert.match(db, /export async function withWebhook/);
