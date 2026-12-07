@@ -1,0 +1,71 @@
+-- Bind every pending human recovery approval to the exact draft version and body.
+ALTER TABLE revenue_opportunities
+  ADD COLUMN IF NOT EXISTS draft_version integer NOT NULL DEFAULT 1;
+
+DO $draft_version_constraint$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'revenue_opportunities_draft_version_check'
+      AND conrelid = 'revenue_opportunities'::regclass
+  ) THEN
+    ALTER TABLE revenue_opportunities
+      ADD CONSTRAINT revenue_opportunities_draft_version_check
+      CHECK (draft_version BETWEEN 1 AND 2147483647);
+  END IF;
+END
+$draft_version_constraint$;
+
+-- Backfill only approvals whose stored body exactly matches the current draft.
+UPDATE approval_requests ar
+SET action_payload = ar.action_payload || jsonb_build_object(
+  'draft_version', opportunity.draft_version,
+  'draft_hash', encode(digest(opportunity.draft_message, 'sha256'), 'hex')
+)
+FROM revenue_opportunities opportunity
+WHERE ar.organization_id = opportunity.organization_id
+  AND ar.action_type = 'review_recovery_draft'
+  AND ar.status = 'pending'
+  AND ar.action_payload->>'opportunity_id' = opportunity.id::text
+  AND opportunity.draft_message IS NOT NULL
+  AND ar.action_payload->>'message' = opportunity.draft_message;
+
+-- Fail closed for any pending approval that could not be tied to a verifiable draft.
+WITH stale_approvals AS (
+  UPDATE approval_requests ar
+  SET status = 'cancelled',
+      decided_at = now(),
+      decision_note = 'Draft version could not be verified during approval versioning rollout.'
+  WHERE ar.action_type = 'review_recovery_draft'
+    AND ar.status = 'pending'
+    AND (
+      ar.action_payload->>'draft_version' IS NULL
+      OR ar.action_payload->>'draft_hash' IS NULL
+    )
+  RETURNING ar.organization_id, ar.workflow_execution_id,
+            ar.action_payload->>'opportunity_id' AS opportunity_id
+),
+cancelled_executions AS (
+  UPDATE workflow_executions we
+  SET status = 'cancelled',
+      finished_at = now(),
+      error_code = 'DRAFT_VERSION_UNVERIFIED',
+      error_message = 'Recovery draft version could not be verified.'
+  FROM stale_approvals stale
+  WHERE we.id = stale.workflow_execution_id
+    AND we.organization_id = stale.organization_id
+    AND we.status = 'waiting_approval'
+  RETURNING stale.organization_id, stale.opportunity_id
+)
+UPDATE revenue_opportunities opportunity
+SET status = 'consent_required',
+    draft_message = NULL,
+    draft_version = opportunity.draft_version + 1,
+    updated_at = now()
+FROM stale_approvals stale
+WHERE opportunity.organization_id = stale.organization_id
+  AND opportunity.id::text = stale.opportunity_id
+  AND opportunity.status = 'approval_pending';
+
+COMMENT ON COLUMN revenue_opportunities.draft_version IS
+  'Monotonically increasing version; every change to draft_message must increment it and issue a new version-bound approval.';
