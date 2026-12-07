@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withWorker } from "@/lib/db";
-import { getWorkerAuthorizationStatus, isWorkerUuid } from "@/lib/worker-auth";
+import { getWorkerAuthorizationStatus, getWorkerOrganizationScopeStatus, isWorkerUuid } from "@/lib/worker-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,6 +20,14 @@ export async function POST(
   const { organizationId, executionId } = await context.params;
   if (!isWorkerUuid(organizationId) || !isWorkerUuid(executionId)) {
     return NextResponse.json({ error: "Invalid worker resource" }, { status: 400 });
+  }
+
+  const organizationScope = getWorkerOrganizationScopeStatus(organizationId);
+  if (organizationScope === "not_configured") {
+    return NextResponse.json({ error: "Worker organization scope is not configured" }, { status: 503 });
+  }
+  if (organizationScope !== "allowed") {
+    return NextResponse.json({ error: "Worker organization is outside the configured scope" }, { status: 403 });
   }
 
   let body: { lease_token?: unknown };

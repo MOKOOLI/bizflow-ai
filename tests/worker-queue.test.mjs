@@ -42,3 +42,15 @@ test("worker lease schema adds bounded retries and claim indexes without changin
   assert.match(migration, /workflow_executions_expired_lease_idx/);
   assert.match(db, /export async function withWorker/);
 });
+
+
+test("worker claim requires an explicit, valid organization allowlist", () => {
+  const auth = readFileSync(new URL("../src/lib/worker-auth.ts", import.meta.url), "utf8");
+  assert.match(route, /getWorkerOrganizationScopeStatus\(organizationId\)/);
+  assert.match(route, /status: 403/);
+  assert.match(route, /status: 503/);
+  assert.match(auth, /BIZFLOW_WORKER_ALLOWED_ORGANIZATIONS/);
+  assert.match(auth, /configured\.split\(","\)/);
+  assert.match(auth, /allowedOrganizations\.some\(\(value\) => !isWorkerUuid\(value\)\)/);
+  assert.match(auth, /"forbidden"/);
+});
