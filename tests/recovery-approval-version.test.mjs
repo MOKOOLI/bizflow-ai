@@ -56,6 +56,7 @@ test("migration backfills only matching drafts and cancels unverifiable pending 
   assert.match(migration, /ADD COLUMN IF NOT EXISTS draft_version integer NOT NULL DEFAULT 1/);
   assert.match(migration, /encode\(digest\(opportunity\.draft_message, 'sha256'\), 'hex'\)/);
   assert.match(migration, /ar\.action_payload->>'message' = opportunity\.draft_message/);
+  assert.match(migration, /status IN \('pending', 'approved'\)/);
   assert.match(migration, /status = 'cancelled'/);
   assert.match(migration, /DRAFT_VERSION_UNVERIFIED/);
   assert.match(migration, /draft_message = NULL/);
