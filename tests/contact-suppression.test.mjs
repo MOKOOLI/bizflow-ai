@@ -45,3 +45,12 @@ test("workspace operators can suppress email and cancel outstanding recovery app
   assert.match(opportunityPage, /Suppress email contact/);
   assert.match(opportunityPage, /email_suppressed/);
 });
+
+test("approval revalidates consent and suppression while serializing with suppression updates", () => {
+  assert.match(actions, /SELECT marketing_consent, email_normalized FROM customers[\s\S]*FOR UPDATE/);
+  assert.match(actions, /channel = 'email' AND lifted_at IS NULL/);
+  assert.match(actions, /Email recovery cannot be approved without recorded consent/);
+  assert.match(actions, /Email recovery is blocked because this customer has opted out/);
+  assert.match(actions, /status !== "approval_pending"/);
+  assert.match(actions, /LIMIT 1 FOR UPDATE/);
+});
