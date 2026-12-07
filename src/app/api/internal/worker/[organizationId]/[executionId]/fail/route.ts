@@ -36,7 +36,7 @@ export async function POST(
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
-  if (typeof body.lease_token !== "string" || !isWorkerUuid(body.lease_token)) {
+  if (!body || typeof body !== "object" || Array.isArray(body) || typeof body.lease_token !== "string" || !isWorkerUuid(body.lease_token)) {
     return NextResponse.json({ error: "Invalid lease token" }, { status: 400 });
   }
   if (typeof body.error_code !== "string" || !ALLOWED_ERROR_CODES.has(body.error_code)) {
