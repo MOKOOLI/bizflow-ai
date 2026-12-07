@@ -132,7 +132,7 @@ export async function POST(request: Request, context: Context) {
            UPDATE approval_requests ar
            SET status = 'expired',
                decided_at = now(),
-               decision_note = 'Recovery opportunity expired before review.'
+               decision_note = 'Recovery opportunity expired before any outbound action.'
            WHERE ar.organization_id = $1
              AND ar.status IN ('pending', 'approved')
              AND ar.action_payload->>'opportunity_id' IN (
@@ -144,7 +144,7 @@ export async function POST(request: Request, context: Context) {
          SET status = 'cancelled',
              finished_at = now(),
              error_code = 'OPPORTUNITY_EXPIRED',
-             error_message = 'Recovery opportunity expired before approval.'
+             error_message = 'Recovery opportunity expired before any outbound recovery action.'
          FROM expired_approvals ea
          WHERE we.id = ea.workflow_execution_id
            AND we.organization_id = $1
