@@ -2,6 +2,7 @@ import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { withWebhook } from "@/lib/db";
 import { hashRecoveryDraft } from "@/lib/recovery-draft";
+import { isSupportedWorkflowTrigger, isWorkflowDefinitionV1 } from "@/lib/workflow-definition";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -247,6 +248,9 @@ export async function POST(request: Request, context: Context) {
             { key: "request_human_approval", type: "request_human_approval" }
           ]
         };
+        if (!isSupportedWorkflowTrigger(workflowTrigger) || !isWorkflowDefinitionV1(workflowDefinition)) {
+          throw new Error("Unsupported recovery workflow definition");
+        }
         const workflow = await client.query<{ id: string }>(
           `INSERT INTO workflows
             (organization_id, name, workflow_key, description, trigger_type, status, definition)
@@ -268,7 +272,7 @@ export async function POST(request: Request, context: Context) {
              VALUES ($1, $2, $3, $4, $5, 'waiting_approval', $6::jsonb)
              ON CONFLICT (organization_id, idempotency_key) DO NOTHING RETURNING id`,
             [organizationId, workflowId, customerId, event.rows[0].id, `abandoned_checkout:${event.rows[0].id}`,
-              JSON.stringify({ opportunity_id: opportunity.rows[0].id, estimated_value: amount, currency })]
+              JSON.stringify({ opportunity_id: opportunity.rows[0].id, estimated_value: amount, currency, draft_version: draftVersion, draft_hash: draftHash })]
           );
           if (execution.rows[0]) {
             await client.query(
