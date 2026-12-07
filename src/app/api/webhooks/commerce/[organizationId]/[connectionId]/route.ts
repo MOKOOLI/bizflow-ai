@@ -350,7 +350,7 @@ export async function POST(request: Request, context: RouteContext) {
                      decided_at = now(),
                      decision_note = 'Checkout converted to a paid order before approval.'
                  WHERE ar.organization_id = $1
-                   AND ar.status = 'pending'
+                   AND ar.status IN ('pending', 'approved')
                    AND ar.action_payload->>'opportunity_id' IN (
                      SELECT id::text FROM recovered_opportunity
                    )
@@ -364,7 +364,7 @@ export async function POST(request: Request, context: RouteContext) {
                  FROM cancelled_approvals ca
                  WHERE we.id = ca.workflow_execution_id
                    AND we.organization_id = $1
-                   AND we.status = 'waiting_approval'
+                   AND we.status IN ('waiting_approval', 'succeeded')
                  RETURNING we.id
                )
                SELECT id FROM recovered_opportunity`,
