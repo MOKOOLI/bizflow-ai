@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync } from "node:fs";
+
+const root = new URL("../src/app/api/internal/worker/[organizationId]/[executionId]/", import.meta.url);
+const heartbeat = readFileSync(new URL("heartbeat/route.ts", root), "utf8");
+const complete = readFileSync(new URL("complete/route.ts", root), "utf8");
+const fail = readFileSync(new URL("fail/route.ts", root), "utf8");
+const auth = readFileSync(new URL("../src/lib/worker-auth.ts", import.meta.url), "utf8");
+
+test("all worker lifecycle operations share strong secret authentication and tenant-scoped transactions", () => {
+  for (const route of [heartbeat, complete, fail]) {
+    assert.match(route, /getWorkerAuthorizationStatus\(request\)/);
+    assert.match(route, /withWebhook\(organizationId/);
+    assert.match(route, /organization_id = \$1/);
+    assert.match(route, /lease_token = \$3/);
+    assert.match(route, /lease_expires_at > now\(\)/);
+    assert.match(route, /status: 409/);
+    assert.match(route, /Cache-Control.*no-store/);
+  }
+  assert.match(auth, /BIZFLOW_WORKER_SECRET/);
+  assert.match(auth, /timingSafeEqual/);
+  assert.match(auth, /configuredSecret.length < 32/);
+});
+
+test("heartbeat only extends a currently owned, unexpired running lease", () => {
+  assert.match(heartbeat, /SET lease_expires_at = now\(\) \+ interval '5 minutes'/);
+  assert.match(heartbeat, /status = 'running'/);
+  assert.match(heartbeat, /lease_expires_at > now\(\)/);
+});
+
+test("completion is fenced by the current lease and clears lease metadata", () => {
+  assert.match(complete, /SET status = 'succeeded'/);
+  assert.match(complete, /finished_at = now\(\)/);
+  assert.match(complete, /lease_token = NULL/);
+  assert.match(complete, /lease_expires_at = NULL/);
+});
+
+test("failure uses allowlisted codes, bounded exponential retry, and terminal attempt limits", () => {
+  assert.match(fail, /ALLOWED_ERROR_CODES/);
+  assert.match(fail, /attempt_count >= max_attempts/);
+  assert.match(fail, /power\(2, GREATEST\(attempt_count - 1, 0\)\)/);
+  assert.match(fail, /LEAST\(60 \* power/);
+  assert.match(fail, /3600/);
+  assert.match(fail, /lease_token = NULL/);
+  assert.match(fail, /lease_expires_at = NULL/);
+  assert.doesNotMatch(fail, /body\.error_message/);
+});
