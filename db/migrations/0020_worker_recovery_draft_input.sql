@@ -20,7 +20,7 @@ RETURNS TABLE (
 LANGUAGE plpgsql
 SECURITY INVOKER
 SET search_path = pg_catalog, public
-AS $
+AS $worker_draft_input$
 DECLARE
   previous_draft_input text;
 BEGIN
@@ -128,7 +128,7 @@ BEGIN
     true
   );
 END;
-$;
+$worker_draft_input$;
 
 -- This function runs as the application role. RLS grants it a temporary,
 -- SELECT-only capability while the function executes; it does not bypass RLS.
