@@ -17,6 +17,7 @@ test("all worker lifecycle operations share strong secret authentication and ten
     assert.match(route, /lease_expires_at > now\(\)/);
     assert.match(route, /status: 409/);
     assert.match(route, /Cache-Control.*no-store/);
+    assert.match(route, /Array\.isArray\(body\)/);
   }
   assert.match(auth, /BIZFLOW_WORKER_SECRET/);
   assert.match(auth, /timingSafeEqual/);
