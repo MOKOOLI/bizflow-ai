@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { buildWorkflowDryRunReport } from "../src/lib/workflow-dry-run.ts";
+import { compileWorkflowPlan } from "../src/lib/workflow-plan.ts";
 
 const definition = {
   schema_version: 1,
@@ -23,6 +24,72 @@ const input = (overrides = {}) => ({
   definition,
   steps: [step("prepare_recovery_draft", "pending"), step("request_human_approval", "pending")],
   ...overrides
+});
+
+test("pure plan compiler identifies the first step without executing or mutating state", () => {
+  const value = input();
+  const before = structuredClone(value);
+  const plan = compileWorkflowPlan(value);
+  assert.equal(plan.mode, "plan");
+  assert.equal(plan.valid, true);
+  assert.equal(plan.decision, "review_ready");
+  assert.equal(plan.next_step, "prepare_recovery_draft");
+  assert.deepEqual(value, before);
+});
+
+test("pure plan compiler preserves the human approval gate", () => {
+  const plan = compileWorkflowPlan(input({
+    steps: [step("prepare_recovery_draft", "succeeded"), step("request_human_approval", "pending")]
+  }));
+  assert.equal(plan.decision, "human_gate");
+  assert.equal(plan.next_step, "request_human_approval");
+  assert.equal(plan.steps[1].disposition, "requires_human_approval");
+});
+
+test("pure plan compiler identifies an approval step already running without bypassing the gate", () => {
+  const plan = compileWorkflowPlan(input({
+    steps: [step("prepare_recovery_draft", "succeeded"), step("request_human_approval", "running", 1)]
+  }));
+  assert.equal(plan.valid, true);
+  assert.equal(plan.decision, "in_progress");
+  assert.equal(plan.next_step, "request_human_approval");
+});
+
+test("pure plan compiler fails closed on unknown or bypassed ledger states", () => {
+  for (const status of ["unknown_status", "skipped", "cancelled"]) {
+    const plan = compileWorkflowPlan(input({
+      steps: [step("prepare_recovery_draft", status), step("request_human_approval", "pending")]
+    }));
+    assert.equal(plan.valid, false, status);
+    assert.equal(plan.decision, "blocked", status);
+  }
+});
+
+test("pure plan compiler rejects malformed attempt counters and limits", () => {
+  const invalidCounter = compileWorkflowPlan(input({
+    steps: [step("prepare_recovery_draft", "pending", -1), step("request_human_approval", "pending")]
+  }));
+  assert.equal(invalidCounter.valid, false);
+  assert.ok(invalidCounter.blockers.some((item) => item.includes("invalid fields")));
+
+  const overLimit = compileWorkflowPlan(input({
+    steps: [
+      { ...step("prepare_recovery_draft", "failed", 4), max_attempts: 3 },
+      step("request_human_approval", "pending")
+    ]
+  }));
+  assert.equal(overLimit.valid, false);
+  assert.ok(overLimit.blockers.some((item) => item.includes("exceeds the configured limit")));
+});
+
+test("pure plan compiler rejects unsupported execution states and inactive workflows", () => {
+  const unsupported = compileWorkflowPlan(input({ executionStatus: "dispatching" }));
+  assert.equal(unsupported.valid, false);
+  assert.ok(unsupported.blockers.some((item) => item.includes("Execution status is unsupported")));
+
+  const inactive = compileWorkflowPlan(input({ workflowStatus: "paused" }));
+  assert.equal(inactive.valid, false);
+  assert.equal(inactive.decision, "blocked");
 });
 
 test("dry run identifies the first draft-preparation step without executing it", () => {
@@ -107,6 +174,12 @@ test("dry run blocks exhausted steps and never claims to perform side effects", 
     customer_contact: false,
     approval_bypassed: false
   });
+});
+
+test("pure plan compiler has no database, network, environment, or clock dependencies", () => {
+  const source = readFileSync(new URL("../src/lib/workflow-plan.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /fetch\(|https?:\/\/|process\.env|Date\.now\(|new Date\(|randomUUID\(|\b(INSERT INTO|UPDATE\s+|DELETE FROM)\b/i);
+  assert.doesNotMatch(source, /from ["'](?:node:|@neondatabase|pg|postgres)/);
 });
 
 test("internal dry-run route is authenticated and read-only", () => {
