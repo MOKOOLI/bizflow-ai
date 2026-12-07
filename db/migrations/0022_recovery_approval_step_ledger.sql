@@ -41,6 +41,36 @@ WHERE workflow_key = 'abandoned_checkout_recovery'
     END
   );
 
+-- Trusted, signature-verified webhook transactions may record only the
+-- workflow step ledger for their already-scoped organization. They do not gain
+-- worker access or permissions on customer, opportunity, approval, or audit data.
+DROP POLICY IF EXISTS tenant_isolation ON workflow_execution_steps;
+CREATE POLICY tenant_isolation ON workflow_execution_steps
+  USING (
+    organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+    AND (
+      current_setting('app.worker', true) = 'true'
+      OR current_setting('app.webhook', true) = 'true'
+      OR EXISTS (
+        SELECT 1 FROM organization_memberships m
+        WHERE m.organization_id = workflow_execution_steps.organization_id
+          AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid
+      )
+    )
+  )
+  WITH CHECK (
+    organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+    AND (
+      current_setting('app.worker', true) = 'true'
+      OR current_setting('app.webhook', true) = 'true'
+      OR EXISTS (
+        SELECT 1 FROM organization_memberships m
+        WHERE m.organization_id = workflow_execution_steps.organization_id
+          AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid
+      )
+    )
+  );
+
 -- Backfill the already-prepared first step for every still-valid pending or
 -- approved approval. The message itself remains in the opportunity record.
 INSERT INTO workflow_execution_steps (
