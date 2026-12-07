@@ -15,11 +15,13 @@ The current implementation supports tenant-scoped workflow and execution state, 
 
 The withWorker transaction context sets the organization and worker session settings. Its documented RLS scope is limited to workflows, workflow_executions, and workflow_execution_steps. Worker endpoints manage leases and ledger state; they do not execute either step, call external providers, or contact customers.
 
+The current worker HTTP routes validate one shared BIZFLOW_WORKER_SECRET and accept an organization identifier in the route. That shared secret authenticates the worker process; it is not, by itself, a tenant-specific identity or authorization mapping. Before any worker runtime is activated, the system must bind the authenticated worker identity to an explicit allowed-organization scope, or use distinct tenant-scoped credentials. An unconfigured worker secret and disabled runtime remain the safe default until this is implemented and reviewed.
+
 The dry-run endpoint is an inspection tool. Its review_ready or next_step output is not permission to execute a step and must not be interpreted as a dispatch instruction.
 
 ## Non-negotiable invariants
 
-1. **Tenant isolation:** every capability is bound to the organization on the locked execution row. Never trust an organization, customer, order, or approval identifier supplied only by a worker request.
+1. **Tenant isolation:** every capability is bound to the organization on the locked execution row and to the authenticated worker identity's allowed-organization scope. Never trust an organization, customer, order, or approval identifier supplied only by a worker request.
 2. **Least privilege:** do not add customer, commerce-event, order, opportunity, approval-request, consent, suppression, or audit-log table access to the generic withWorker RLS scope.
 3. **No implicit execution:** a step type in a workflow definition is declarative metadata, not executable code. Unknown step types and schema versions fail closed.
 4. **Lease fencing:** every state transition and any future capability grant must verify the current execution lease token and unexpired lease while holding the relevant execution lock.
@@ -74,6 +76,7 @@ The dispatcher must support a global and tenant-level kill switch, bounded rate 
 
 | Area | Required negative test |
 |---|---|
+| Tenant identity | A worker identity cannot claim or inspect an organization outside its explicit allowlist |
 | Tenant isolation | Organization A cannot obtain or mutate organization B execution or draft inputs |
 | Capability scope | Generic worker cannot read customer, order, commerce-event, approval, consent, suppression, or audit tables |
 | Lease fencing | Expired or replaced lease cannot obtain inputs or perform a transition |
@@ -91,6 +94,7 @@ The dispatcher must support a global and tenant-level kill switch, bounded rate 
 No action executor may be enabled until all of the following are independently verified:
 
 - reviewed implementation and threat model for the exact capability;
+- tenant-bound worker identity or explicit worker-to-organization authorization mapping;
 - dedicated least-privilege database role or equivalent database-enforced capability;
 - PostgreSQL RLS and privilege integration tests, including cross-tenant denial;
 - lease fencing and idempotency tests under concurrency and crash recovery;
