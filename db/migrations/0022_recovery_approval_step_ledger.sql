@@ -43,6 +43,7 @@ WHERE workflow_key = 'abandoned_checkout_recovery'
 
 -- Trusted, signature-verified webhook transactions may INSERT their own
 -- tenant-scoped step-ledger rows. They do not gain SELECT, UPDATE, or DELETE.
+DROP POLICY IF EXISTS webhook_step_insert ON workflow_execution_steps;
 CREATE POLICY webhook_step_insert ON workflow_execution_steps
   FOR INSERT
   WITH CHECK (
