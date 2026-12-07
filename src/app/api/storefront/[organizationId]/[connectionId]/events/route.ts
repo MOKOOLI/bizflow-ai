@@ -134,7 +134,7 @@ export async function POST(request: Request, context: Context) {
                decided_at = now(),
                decision_note = 'Recovery opportunity expired before review.'
            WHERE ar.organization_id = $1
-             AND ar.status = 'pending'
+             AND ar.status IN ('pending', 'approved')
              AND ar.action_payload->>'opportunity_id' IN (
                SELECT id::text FROM expired_opportunities
              )
@@ -148,7 +148,7 @@ export async function POST(request: Request, context: Context) {
          FROM expired_approvals ea
          WHERE we.id = ea.workflow_execution_id
            AND we.organization_id = $1
-           AND we.status = 'waiting_approval'`,
+           AND we.status IN ('waiting_approval', 'succeeded')`,
         [organizationId]
       );
 
