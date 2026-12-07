@@ -9,10 +9,11 @@ The application currently provides:
 - Secret-gated claim, heartbeat, complete, and fail endpoints.
 - Fenced execution leases and bounded retry scheduling.
 - A dedicated `withWorker` database context.
+- A lease-fenced endpoint that idempotently seeds pending step-ledger rows from a validated workflow definition; it does not execute those steps.
 - A durable per-step ledger schema (migration 0018).
 - A strict version-1 workflow definition validator with a small trigger and step-type allowlist.
 
-The worker endpoints currently lease and update execution records only. They do not interpret workflow definitions, execute arbitrary actions, call external providers, or send customer messages.
+The worker endpoints can lease executions and initialize their durable step ledger from a strictly validated workflow definition. Step initialization is idempotent and fenced by the current, unexpired lease. It does not execute step actions, call external providers, or send customer messages.
 
 ## Database migration order
 
