@@ -46,6 +46,17 @@ test("rejects duplicate or malformed step keys and invalid attribution windows",
   assert.equal(isWorkflowDefinitionV1({ ...validDefinition, attribution_window_hours: 721 }), false);
 });
 
+test("rejects a reordered or incomplete version-one step sequence", () => {
+  assert.equal(isWorkflowDefinitionV1({
+    ...validDefinition,
+    steps: [...validDefinition.steps].reverse()
+  }), false);
+  assert.equal(isWorkflowDefinitionV1({
+    ...validDefinition,
+    steps: [validDefinition.steps[0]]
+  }), false);
+});
+
 test("rejects unknown workflow triggers", () => {
   assert.equal(isSupportedWorkflowTrigger("commerce.order_paid"), false);
   assert.equal(isSupportedWorkflowTrigger(null), false);
