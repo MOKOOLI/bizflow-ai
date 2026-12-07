@@ -272,7 +272,23 @@ END $crash_recovery$;
 
 SELECT set_config('app.worker','false',false);
 SELECT set_config('app.webhook','true',false);
-DO $$
+DO $webhook_step_scope$
+DECLARE n integer;
+BEGIN
+ INSERT INTO workflow_execution_steps
+   (organization_id, workflow_execution_id, step_key, step_type, idempotency_key, status, input_snapshot)
+ VALUES
+   ('20000000-0000-4000-8000-000000000001',
+    '80000000-0000-4000-8000-000000000001',
+    'webhook_scope_probe', 'prepare_recovery_draft',
+    'webhook-step-scope-probe', 'pending', '{}'::jsonb);
+ GET DIAGNOSTICS n = ROW_COUNT;
+ IF n <> 1 THEN RAISE EXCEPTION 'trusted webhook could not insert a tenant-scoped step'; END IF;
+
+ SELECT count(*) INTO n FROM workflow_execution_steps;
+ IF n <> 0 THEN RAISE EXCEPTION 'webhook gained read access to worker step ledger'; END IF;
+END $webhook_step_scope$;
+DO $
 DECLARE n integer;
 BEGIN
  SELECT count(*) INTO n FROM store_connections; IF n <> 1 THEN RAISE EXCEPTION 'webhook store scope failed: %',n; END IF;
@@ -291,5 +307,6 @@ DECLARE n integer;
 BEGIN
  SELECT count(*) INTO n FROM customers; IF n <> 1 THEN RAISE EXCEPTION 'member customer tenant scope failed: %',n; END IF;
  SELECT count(*) INTO n FROM workflows; IF n <> 1 THEN RAISE EXCEPTION 'member workflow tenant scope failed: %',n; END IF;
-END $$;
+ DELETE FROM workflow_execution_steps WHERE idempotency_key = 'webhook-step-scope-probe';
+END $;
 RESET ROLE;
