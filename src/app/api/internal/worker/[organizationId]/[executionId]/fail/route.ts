@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { withWebhook } from "@/lib/db";
+import { withWorker } from "@/lib/db";
 import { getWorkerAuthorizationStatus, isWorkerUuid } from "@/lib/worker-auth";
 
 export const runtime = "nodejs";
@@ -44,7 +44,7 @@ export async function POST(
   }
 
   try {
-    const failed = await withWebhook(organizationId, async (client) =>
+    const failed = await withWorker(organizationId, async (client) =>
       client.query<{
         status: string;
         attempt_count: number;
