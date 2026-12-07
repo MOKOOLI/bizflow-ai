@@ -63,8 +63,10 @@ export function buildWorkflowDryRunReport(input: WorkflowDryRunInput): WorkflowD
   if (!definitionValid) blockers.push("Workflow definition is invalid or unsupported.");
   if (input.workflowStatus !== "active") blockers.push("Workflow is not active.");
 
-  const definition = definitionValid ? input.definition : null;
-  const expected = definition?.steps ?? [];
+  const definition: WorkflowDefinitionV1 | null = definitionValid
+    ? input.definition as WorkflowDefinitionV1
+    : null;
+  const expected: WorkflowDefinitionV1["steps"] = definition?.steps ?? [];
   const byKey = new Map<string, DryRunStep[]>();
   for (const step of input.steps) {
     const current = byKey.get(step.step_key) ?? [];
