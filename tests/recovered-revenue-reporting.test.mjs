@@ -20,5 +20,15 @@ test("recovered opportunity count excludes orders that are no longer paid", () =
     new URL("../src/app/opportunities/page.tsx", import.meta.url),
     "utf8"
   );
-  assert.match(page, /count\(\*\) FILTER \([\s\S]*?o\.status = 'recovered'[\s\S]*?lower\(co\.order_status\) IN \('processing', 'completed'\)/);
+  assert.match(page, /count\(DISTINCT o\.recovered_order_id\) FILTER \([\s\S]*?o\.status = 'recovered'[\s\S]*?lower\(co\.order_status\) IN \('processing', 'completed'\)/);
+});
+
+
+test("revenue totals deduplicate linked orders before summing paid amounts", () => {
+  const page = readFileSync(
+    new URL("../src/app/opportunities/page.tsx", import.meta.url),
+    "utf8"
+  );
+  assert.match(page, /WITH paid_attributed_orders AS/);
+  assert.match(page, /SELECT DISTINCT co\.id, co\.currency, co\.total_amount/);
 });
