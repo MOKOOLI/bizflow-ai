@@ -32,7 +32,7 @@ export default async function OpportunitiesPage({ searchParams }: { searchParams
   if (!account?.primary_organization_id) redirect("/onboarding");
 
   const data = await withTenant(account.id, account.primary_organization_id, async (client) => {
-    const [summary, values, rows] = await Promise.all([
+    const [summary, values, recoveredValues, rows] = await Promise.all([
       client.query<{ open: string; consent: string; pending: string; approved: string; recovered: string }>(
         `SELECT
           count(*) FILTER (WHERE status = 'open')::text AS open,
@@ -80,7 +80,7 @@ export default async function OpportunitiesPage({ searchParams }: { searchParams
 
         {params.decision && <div className="mb-5 rounded-xl border border-emerald-300/20 bg-emerald-300/[0.06] px-4 py-3 text-xs text-emerald-200">{params.decision === "approved" ? "Draft approved. It has not been sent." : "Draft rejected and the workflow proposal was cancelled."}</div>}
 
-        <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           <div className="surface rounded-2xl p-5"><div className="mb-3 flex items-center justify-between text-xs text-slate-400">Open opportunities <ShoppingBag size={15} className="text-emerald-300"/></div><div className="text-3xl font-semibold text-white">{Number(s?.open ?? 0).toLocaleString()}</div><div className="mt-2 text-[10px] text-slate-600">Awaiting eligibility and review</div></div>
           <div className="surface rounded-2xl p-5"><div className="mb-3 flex items-center justify-between text-xs text-slate-400">Consent required <ShieldCheck size={15} className="text-amber-300"/></div><div className="text-3xl font-semibold text-white">{Number(s?.consent ?? 0).toLocaleString()}</div><div className="mt-2 text-[10px] text-slate-600">No marketing permission on record</div></div>
           <div className="surface rounded-2xl p-5"><div className="mb-3 flex items-center justify-between text-xs text-slate-400">Pending approvals <Clock3 size={15} className="text-sky-300"/></div><div className="text-3xl font-semibold text-white">{Number(s?.pending ?? 0).toLocaleString()}</div><div className="mt-2 text-[10px] text-slate-600">Requires an authorized operator</div></div>
