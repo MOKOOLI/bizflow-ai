@@ -1,5 +1,4 @@
 import {
-  isSupportedWorkflowTrigger,
   isWorkflowDefinitionV1,
   type WorkflowDefinitionV1
 } from "./workflow-definition.ts";
@@ -47,8 +46,7 @@ export type WorkflowDryRunReport = {
 };
 
 function isDefinition(value: unknown): value is WorkflowDefinitionV1 {
-  return isSupportedWorkflowTrigger("commerce.checkout_abandoned") &&
-    isWorkflowDefinitionV1(value);
+  return isWorkflowDefinitionV1(value);
 }
 
 /**
@@ -129,7 +127,7 @@ export function buildWorkflowDryRunReport(input: WorkflowDryRunInput): WorkflowD
     return {
       mode: "dry_run", valid: blockers.length === 0,
       execution_status: input.executionStatus, workflow_status: input.workflowStatus,
-      trigger_type: triggerValid ? input.triggerType : null, next_step: null,
+      trigger_type: triggerValid ? String(input.triggerType) : null, next_step: null,
       decision: "already_complete", blockers, steps: planned,
       safety: { database_writes: false, external_provider_calls: false, customer_contact: false, approval_bypassed: false }
     };
