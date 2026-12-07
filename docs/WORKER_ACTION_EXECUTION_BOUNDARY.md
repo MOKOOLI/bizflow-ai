@@ -60,9 +60,16 @@ Do not widen generic worker RLS to achieve this phase. The generic worker still 
 
 ### Phase C — human approval handoff
 
-Create or expose an approval request only through an application-owned, tenant-authorized operation. The request must be tied to the exact draft version and workflow execution. The worker may record that the workflow reached the approval gate, but it cannot decide the outcome.
+The existing workspace approval flow is now bound to an exact draft version. Migration 0021 adds a monotonically increasing `draft_version` to each recovery opportunity and backfills pending approval payloads only when their stored message exactly matches the current draft. Unverifiable pending approvals are cancelled and their workflow executions are closed.
 
-Approval must be explicit, attributable to an authorized human, timestamped, and immutable or versioned. Any change to the draft after approval invalidates that approval and requires a new decision.
+Both signed-webhook and storefront event paths now:
+- create an email recovery draft only when consent is granted, an email address exists, and no active email suppression exists;
+- include the draft version and SHA-256 body hash in the approval payload;
+- retain `channel: not_configured` and `send_enabled: false`.
+
+An authorized workspace operator's approval action locks the customer and opportunity in a consistent order, rechecks current consent and suppression, then compares the approval's version, hash, and exact message against the current draft. A mismatch blocks approval. Rejection remains possible even after consent withdrawal or suppression. Suppression clears the draft and increments its version, invalidating any earlier approval. Approval records an explicit decision and completes the workflow as approved-not-sent; rejection cancels it.
+
+No approval decision triggers provider delivery. The approved opportunity remains `approved_not_sent`. Any future draft-editing path must increment the version and issue a new approval request.
 
 ### Phase D — outbound delivery (separate future project)
 

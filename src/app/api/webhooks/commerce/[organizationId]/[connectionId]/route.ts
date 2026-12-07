@@ -4,6 +4,7 @@ import { withWebhook } from "@/lib/db";
 import { decryptSecret, verifyWebhookSignature } from "@/lib/integrations/crypto";
 import { stripSensitiveWebhookFields } from "@/lib/integrations/webhook-payload";
 import { normalizeExternalCustomerId } from "@/lib/integrations/customer-identity";
+import { hashRecoveryDraft } from "@/lib/recovery-draft";
 import { isPaidCommerceOrderStatus } from "@/lib/integrations/order-status";
 import { isSupportedWorkflowTrigger, isWorkflowDefinitionV1 } from "@/lib/workflow-definition";
 
@@ -199,9 +200,9 @@ export async function POST(request: Request, context: RouteContext) {
            UPDATE approval_requests ar
            SET status = 'expired',
                decided_at = now(),
-               decision_note = 'Recovery opportunity expired before review.'
+               decision_note = 'Recovery opportunity expired before any outbound action.'
            WHERE ar.organization_id = $1
-             AND ar.status = 'pending'
+             AND ar.status IN ('pending', 'approved')
              AND ar.action_payload->>'opportunity_id' IN (
                SELECT id::text FROM expired_opportunities
              )
@@ -211,11 +212,11 @@ export async function POST(request: Request, context: RouteContext) {
          SET status = 'cancelled',
              finished_at = now(),
              error_code = 'OPPORTUNITY_EXPIRED',
-             error_message = 'Recovery opportunity expired before approval.'
+             error_message = 'Recovery opportunity expired before any outbound recovery action.'
          FROM expired_approvals ea
          WHERE we.id = ea.workflow_execution_id
            AND we.organization_id = $1
-           AND we.status = 'waiting_approval'`,
+           AND we.status IN ('waiting_approval', 'succeeded')`,
         [organizationId]
       );
 
@@ -347,9 +348,9 @@ export async function POST(request: Request, context: RouteContext) {
                  UPDATE approval_requests ar
                  SET status = 'cancelled',
                      decided_at = now(),
-                     decision_note = 'Checkout converted to a paid order before approval.'
+                     decision_note = 'Checkout converted to a paid order before any outbound action.'
                  WHERE ar.organization_id = $1
-                   AND ar.status = 'pending'
+                   AND ar.status IN ('pending', 'approved')
                    AND ar.action_payload->>'opportunity_id' IN (
                      SELECT id::text FROM recovered_opportunity
                    )
@@ -359,11 +360,11 @@ export async function POST(request: Request, context: RouteContext) {
                  SET status = 'cancelled',
                      finished_at = now(),
                      error_code = 'CHECKOUT_RECOVERED',
-                     error_message = 'Checkout converted before recovery approval.'
+                     error_message = 'Checkout converted before any outbound recovery action.'
                  FROM cancelled_approvals ca
                  WHERE we.id = ca.workflow_execution_id
                    AND we.organization_id = $1
-                   AND we.status = 'waiting_approval'
+                   AND we.status IN ('waiting_approval', 'succeeded')
                  RETURNING we.id
                )
                SELECT id FROM recovered_opportunity`,
@@ -471,19 +472,21 @@ export async function POST(request: Request, context: RouteContext) {
           ? `Hi${customerName ? ` ${customerName.split(" ")[0]}` : ""}, you still have items waiting in your checkout. If you'd like to complete your purchase, you can return to your cart whenever it suits you.`
           : null;
         const opportunityStatus = emailEligible ? "approval_pending" : "consent_required";
+        const draftVersion = 1;
+        const draftHash = draft ? hashRecoveryDraft(draft) : null;
 
         const opportunity = await client.query<{ id: string }>(
           `INSERT INTO revenue_opportunities
             (organization_id, store_connection_id, customer_id, source_event_id, external_checkout_id,
-             status, currency, estimated_value, draft_message)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             status, currency, estimated_value, draft_message, draft_version)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
            ON CONFLICT (source_event_id) DO NOTHING
            RETURNING id`,
           [organizationId, connectionId, opportunityCustomerId, inserted.rows[0].id, checkoutId,
-           opportunityStatus, currency, amount, draft]
+           opportunityStatus, currency, amount, draft, draftVersion]
         );
 
-        if (opportunity.rows[0] && consent === "granted") {
+        if (opportunity.rows[0] && emailEligible && draft && draftHash) {
           const workflowTrigger = "commerce.checkout_abandoned";
           const workflowDefinition = {
             schema_version: 1,
@@ -529,7 +532,7 @@ export async function POST(request: Request, context: RouteContext) {
                RETURNING id`,
               [organizationId, workflowId, opportunityCustomerId, inserted.rows[0].id,
                `abandoned_checkout:${inserted.rows[0].id}`,
-               JSON.stringify({ opportunity_id: opportunity.rows[0].id, estimated_value: amount, currency })]
+               JSON.stringify({ opportunity_id: opportunity.rows[0].id, estimated_value: amount, currency, draft_version: draftVersion, draft_hash: draftHash })]
             );
             if (execution.rows[0]) {
               await client.query(
@@ -537,7 +540,7 @@ export async function POST(request: Request, context: RouteContext) {
                   (organization_id, workflow_execution_id, action_type, action_payload)
                  VALUES ($1, $2, 'review_recovery_draft', $3::jsonb)`,
                 [organizationId, execution.rows[0].id,
-                 JSON.stringify({ opportunity_id: opportunity.rows[0].id, message: draft, channel: "not_configured", send_enabled: false })]
+                 JSON.stringify({ opportunity_id: opportunity.rows[0].id, message: draft, draft_version: draftVersion, draft_hash: draftHash, channel: "not_configured", send_enabled: false })]
               );
             }
           }
