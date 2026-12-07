@@ -30,7 +30,7 @@ test("draft-input endpoint is read-only and never returns customer contact data"
 });
 
 test("database projection is security-definer, tenant-bound, lease-fenced, and PII-minimized", () => {
-  assert.match(migration, /SECURITY DEFINER/);
+  assert.match(migration, /SECURITY INVOKER/);
   assert.match(migration, /SET search_path = pg_catalog, public/);
   assert.match(migration, /current_setting\('app\.worker', true\)/);
   assert.match(migration, /current_setting\('app\.organization_id', true\)/);
@@ -40,6 +40,8 @@ test("database projection is security-definer, tenant-bound, lease-fenced, and P
   assert.match(migration, /cust\.marketing_consent = 'granted'/);
   assert.match(migration, /customer_contact_suppressions/);
   assert.match(migration, /REVOKE ALL ON FUNCTION .* FROM PUBLIC/);
+  assert.match(migration, /CREATE POLICY worker_draft_input_read ON public.%I FOR SELECT USING/);
+  assert.match(migration, /app.worker_draft_input/);
   assert.doesNotMatch(migration, /email_normalized|phone_e164|full_name/);
   assert.doesNotMatch(migration, /INSERT INTO|UPDATE\s+public\.|DELETE FROM/i);
 });
