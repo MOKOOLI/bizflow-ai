@@ -41,21 +41,22 @@ Keep this compiler separate from the dry-run HTTP handler. Reuse shared validati
 
 ### Phase B — narrowly scoped draft-input capability
 
-The process-level organization allowlist is a prerequisite hardening step, not a draft-input capability. It does not grant access to customer or commerce data and does not change generic worker RLS.
+The process-level organization allowlist is a prerequisite hardening step. The first read-only draft-input capability is now implemented in migration 0020 and the internal `draft-input` route.
 
-Before draft preparation can read business data, define the exact minimum input contract. Prefer a server-owned, tenant-checked database projection or narrowly scoped database capability over broad table grants.
+The database function `get_worker_recovery_draft_input`:
+- requires the worker transaction context to match the requested organization;
+- requires a running execution and the matching, unexpired execution lease;
+- requires the `prepare_recovery_draft` step to be running under that same lease and within its attempt limit;
+- accepts only the active, exact schema-v1 recovery workflow definition;
+- returns a minimal projection: opportunity ID, store display name, currency, estimated value, checkout event time, expiry, eligibility, and machine-readable blockers;
+- requires an open, unexpired opportunity, an abandoned-checkout event, a matched customer with currently granted marketing consent, and no active contact suppression on any channel;
+- never returns customer name, email, phone, or external customer identifiers.
 
-A future database function or projection must:
-- derive the organization and workflow execution from the locked, authorized execution record;
-- validate the current lease and expected step transition in the same transaction;
-- return only fields strictly necessary to prepare a recovery draft;
-- exclude direct contact channels and unnecessary personal data;
-- enforce tenant ownership in the database, not only in application code;
-- use a fixed search path and a non-privileged owner if a SECURITY DEFINER function is selected;
-- grant execution only to the dedicated capability role, not the generic worker or browser role;
-- be covered by PostgreSQL integration tests for cross-tenant access, missing records, expired leases, and privilege denial.
+The function is `SECURITY DEFINER` with a fixed search path, explicit organization predicates, and a lease fence. Public function execution is revoked; execution is granted to the migration/runtime database role. CI grants the test role explicitly. Because an installation may use the same database role for multiple server capabilities, this is a narrow function contract but not yet full database-role isolation. Before activating any worker runtime, move execution to a dedicated no-login capability role or equivalent isolated database credential and grant only this function to that identity.
 
-Do not widen generic worker RLS to achieve this phase. If the minimum data contract cannot be enforced safely, keep draft preparation non-executable.
+The endpoint authenticates the worker and checks the process organization allowlist before entering the worker transaction. It performs no writes, provider calls, draft generation, approval creation, or customer contact. A missing/stale lease returns a conflict. Ineligible opportunities return blockers rather than contact data.
+
+Do not widen generic worker RLS to achieve this phase. The generic worker still cannot directly read customer, commerce, opportunity, approval, consent, suppression, or audit tables. PostgreSQL integration tests cover valid projection, stale lease denial, cross-tenant denial, and absence of contact PII.
 
 ### Phase C — human approval handoff
 
