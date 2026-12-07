@@ -505,7 +505,10 @@ export async function POST(request: Request, context: RouteContext) {
              VALUES ($1, 'Abandoned checkout recovery', 'abandoned_checkout_recovery',
                'Prepare a consent-aware recovery draft and require human approval before any outbound action.',
                $2, 'active', $3::jsonb)
-             ON CONFLICT (organization_id, workflow_key) DO UPDATE SET updated_at = now()
+             ON CONFLICT (organization_id, workflow_key) DO UPDATE SET
+               trigger_type = EXCLUDED.trigger_type,
+               definition = EXCLUDED.definition,
+               updated_at = now()
              RETURNING id`,
             [organizationId, workflowTrigger, JSON.stringify(workflowDefinition)]
           );
