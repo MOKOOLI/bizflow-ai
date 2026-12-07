@@ -4,6 +4,7 @@ import { withWebhook } from "@/lib/db";
 import { decryptSecret, verifyWebhookSignature } from "@/lib/integrations/crypto";
 import { stripSensitiveWebhookFields } from "@/lib/integrations/webhook-payload";
 import { normalizeExternalCustomerId } from "@/lib/integrations/customer-identity";
+import { isPaidCommerceOrderStatus } from "@/lib/integrations/order-status";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -280,7 +281,9 @@ export async function POST(request: Request, context: RouteContext) {
           );
           // Attribute at most one eligible, most-recent abandoned checkout to this order.
           // This is an operational 72-hour customer match, not proof of causal lift.
-          if (customerId) {
+          // A created/pending/on-hold order is not recovered revenue. Only WooCommerce
+          // payment-confirmed states may close an eligible checkout opportunity.
+          if (customerId && isPaidCommerceOrderStatus(orderStatus)) {
             const recovered = await client.query<{ id: string }>(
               `WITH matched_order AS (
                  SELECT id FROM commerce_orders
