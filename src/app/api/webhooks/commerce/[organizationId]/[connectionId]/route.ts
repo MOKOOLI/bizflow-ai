@@ -532,7 +532,7 @@ export async function POST(request: Request, context: RouteContext) {
                RETURNING id`,
               [organizationId, workflowId, opportunityCustomerId, inserted.rows[0].id,
                `abandoned_checkout:${inserted.rows[0].id}`,
-               JSON.stringify({ opportunity_id: opportunity.rows[0].id, estimated_value: amount, currency })]
+               JSON.stringify({ opportunity_id: opportunity.rows[0].id, estimated_value: amount, currency, draft_version: draftVersion, draft_hash: draftHash })]
             );
             if (execution.rows[0]) {
               await client.query(
