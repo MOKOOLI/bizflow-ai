@@ -62,6 +62,8 @@ export function isWorkflowDefinitionV1(value: unknown): value is WorkflowDefinit
       value.steps.length < 1 ||
       value.steps.length > 8) return false;
 
+  if (value.steps.length !== 2) return false;
+
   const keys = new Set<string>();
   for (const step of value.steps) {
     if (!isRecord(step) || !hasExactKeys(step, ["key", "type"])) return false;
@@ -73,5 +75,9 @@ export function isWorkflowDefinitionV1(value: unknown): value is WorkflowDefinit
     keys.add(step.key);
   }
 
-  return true;
+  const [draftStep, approvalStep] = value.steps as Array<Record<string, unknown>>;
+  return draftStep.key === "prepare_recovery_draft" &&
+    draftStep.type === "prepare_recovery_draft" &&
+    approvalStep.key === "request_human_approval" &&
+    approvalStep.type === "request_human_approval";
 }
