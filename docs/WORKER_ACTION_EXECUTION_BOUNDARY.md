@@ -69,6 +69,10 @@ Both signed-webhook and storefront event paths now:
 
 An authorized workspace operator's approval action locks the customer and opportunity in a consistent order, rechecks current consent and suppression, then compares the approval's version, hash, and exact message against the current draft. A mismatch blocks approval. Rejection remains possible even after consent withdrawal or suppression. Suppression clears the draft and increments its version, invalidating any earlier approval. Approval records an explicit decision and completes the workflow as approved-not-sent; rejection cancels it.
 
+Migration 0022 connects this flow to the durable step ledger. Existing valid approvals are backfilled with a succeeded `prepare_recovery_draft` step and a `waiting_approval` or succeeded `request_human_approval` step. New signed-webhook and storefront events write the same two-step shape. At present, draft composition is still performed by trusted event ingress and recorded as completed; the worker does not execute the preparation step. Human approval transitions the second step to succeeded or cancelled, and expiry, paid conversion, or suppression cancels both the approval and its step. The workflow planner can therefore report `human_gate` for pending approvals and `already_complete` for approved-not-sent executions.
+
+The webhook receives INSERT-only permission on `workflow_execution_steps`, scoped to its verified organization. It does not gain step-table read, update, or delete access. The human workspace uses the normal tenant membership boundary to update the approval step.
+
 No approval decision triggers provider delivery. The approved opportunity remains `approved_not_sent`. Any future draft-editing path must increment the version and issue a new approval request.
 
 ### Phase D — outbound delivery (separate future project)
