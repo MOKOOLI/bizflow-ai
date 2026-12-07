@@ -61,7 +61,10 @@ test("dry run reports already-running and completed executions", () => {
     steps: [step("prepare_recovery_draft", "running"), step("request_human_approval", "pending")]
   }));
   assert.equal(running.decision, "in_progress");
-  const completed = buildWorkflowDryRunReport(input({ executionStatus: "succeeded" }));
+  const completed = buildWorkflowDryRunReport(input({
+    executionStatus: "succeeded",
+    steps: [step("prepare_recovery_draft", "succeeded"), step("request_human_approval", "succeeded")]
+  }));
   assert.equal(completed.decision, "already_complete");
 });
 
