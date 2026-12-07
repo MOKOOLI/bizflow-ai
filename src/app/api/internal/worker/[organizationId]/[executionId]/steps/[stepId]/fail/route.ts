@@ -1,0 +1,95 @@
+import { NextRequest, NextResponse } from "next/server";
+import { withWorker } from "@/lib/db";
+import { getWorkerAuthorizationStatus, isWorkerUuid } from "@/lib/worker-auth";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const ALLOWED_ERROR_CODES = new Set([
+  "WORKFLOW_STEP_FAILED",
+  "TEMPORARY_FAILURE",
+  "CONFIGURATION_ERROR",
+  "DEPENDENCY_UNAVAILABLE"
+]);
+
+const SAFE_ERROR_MESSAGES: Record<string, string> = {
+  WORKFLOW_STEP_FAILED: "Workflow step failed.",
+  TEMPORARY_FAILURE: "Workflow step encountered a temporary failure.",
+  CONFIGURATION_ERROR: "Workflow step configuration is invalid.",
+  DEPENDENCY_UNAVAILABLE: "A required dependency is unavailable."
+};
+
+export async function POST(
+  request: NextRequest,
+  context: { params: Promise<{ organizationId: string; executionId: string; stepId: string }> }
+) {
+  const authorization = getWorkerAuthorizationStatus(request);
+  if (authorization === "not_configured") {
+    return NextResponse.json({ error: "Worker is not configured" }, { status: 503 });
+  }
+  if (authorization !== "authorized") {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { organizationId, executionId, stepId } = await context.params;
+  if (![organizationId, executionId, stepId].every(isWorkerUuid)) {
+    return NextResponse.json({ error: "Invalid worker resource" }, { status: 400 });
+  }
+
+  let body: { lease_token?: unknown; error_code?: unknown };
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body) ||
+      typeof body.lease_token !== "string" || !isWorkerUuid(body.lease_token)) {
+    return NextResponse.json({ error: "Invalid lease token" }, { status: 400 });
+  }
+  if (typeof body.error_code !== "string" || !ALLOWED_ERROR_CODES.has(body.error_code)) {
+    return NextResponse.json({ error: "Unsupported error code" }, { status: 400 });
+  }
+
+  try {
+    const failed = await withWorker(organizationId, async (client) => {
+      const execution = await client.query(
+        `SELECT id FROM workflow_executions
+         WHERE organization_id = $1 AND id = $2
+           AND status = 'running' AND lease_token = $3
+           AND lease_expires_at > now()
+         FOR UPDATE`,
+        [organizationId, executionId, body.lease_token]
+      );
+      if (execution.rowCount !== 1) return null;
+
+      return client.query(
+        `UPDATE workflow_execution_steps
+         SET status = 'failed',
+             finished_at = now(),
+             lease_token = NULL,
+             error_code = $4,
+             error_message = $5,
+             updated_at = now()
+         WHERE organization_id = $1 AND workflow_execution_id = $2 AND id = $3
+           AND status = 'running' AND lease_token = $6
+         RETURNING id, step_key, status, attempt_count, max_attempts`,
+        [organizationId, executionId, stepId, body.error_code, SAFE_ERROR_MESSAGES[body.error_code], body.lease_token]
+      );
+    });
+
+    if (!failed) {
+      return NextResponse.json({ error: "Lease is stale or no longer owned" }, { status: 409 });
+    }
+    if (failed.rowCount !== 1) {
+      return NextResponse.json({ error: "Step is not running under this lease" }, { status: 409 });
+    }
+
+    const step = failed.rows[0];
+    return NextResponse.json(
+      { failed: true, retryable: step.attempt_count < step.max_attempts, step },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch {
+    return NextResponse.json({ error: "Workflow step failure update failed" }, { status: 500 });
+  }
+}
