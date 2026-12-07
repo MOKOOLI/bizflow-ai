@@ -213,7 +213,7 @@ export async function suppressRecoveryEmail(formData: FormData) {
          UPDATE approval_requests
          SET status = 'cancelled', decided_at = now(),
              decision_note = 'Email contact suppressed by workspace operator.'
-         WHERE organization_id = $1 AND status = 'pending'
+         WHERE organization_id = $1 AND status IN ('pending', 'approved')
            AND action_payload->>'opportunity_id' IN (
              SELECT id::text FROM blocked_opportunities
            )
@@ -225,7 +225,7 @@ export async function suppressRecoveryEmail(formData: FormData) {
            error_message = 'Email contact suppressed by workspace operator.'
        FROM cancelled_approvals ca
        WHERE we.id = ca.workflow_execution_id
-         AND we.organization_id = $1 AND we.status = 'waiting_approval'`,
+         AND we.organization_id = $1 AND we.status IN ('waiting_approval', 'succeeded')`,
       [account.primary_organization_id, customerId]
     );
 
