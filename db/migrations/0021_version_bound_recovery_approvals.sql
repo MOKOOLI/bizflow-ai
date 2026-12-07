@@ -69,3 +69,33 @@ WHERE opportunity.organization_id = stale.organization_id
 
 COMMENT ON COLUMN revenue_opportunities.draft_version IS
   'Monotonically increasing version; every change to draft_message must increment it and issue a new version-bound approval.';
+
+
+-- A changed draft must advance exactly one version; no code path may silently
+-- mutate an already-approved message while keeping its old approval version.
+CREATE OR REPLACE FUNCTION public.enforce_recovery_draft_version()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $recovery_draft_version$
+BEGIN
+  IF NEW.draft_version < OLD.draft_version THEN
+    RAISE EXCEPTION 'Recovery draft version cannot move backwards'
+      USING ERRCODE = '23514';
+  END IF;
+
+  IF NEW.draft_message IS DISTINCT FROM OLD.draft_message
+     AND NEW.draft_version <> OLD.draft_version + 1 THEN
+    RAISE EXCEPTION 'Changing a recovery draft requires exactly one version increment'
+      USING ERRCODE = '23514';
+  END IF;
+
+  RETURN NEW;
+END;
+$recovery_draft_version$;
+
+DROP TRIGGER IF EXISTS revenue_opportunities_draft_version_guard ON revenue_opportunities;
+CREATE TRIGGER revenue_opportunities_draft_version_guard
+BEFORE UPDATE OF draft_message, draft_version ON revenue_opportunities
+FOR EACH ROW
+EXECUTE FUNCTION public.enforce_recovery_draft_version();
