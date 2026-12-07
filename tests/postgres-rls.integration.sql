@@ -89,7 +89,7 @@ VALUES
 SET ROLE bizflow_test_app;
 SELECT set_config('app.organization_id','20000000-0000-4000-8000-000000000001',false);
 SELECT set_config('app.worker','true',false);
-DO $$
+DO $crash_recovery$
 DECLARE n integer;
 BEGIN
  SELECT count(*) INTO n FROM workflows; IF n <> 1 THEN RAISE EXCEPTION 'worker workflow tenant leak: %',n; END IF;
@@ -167,7 +167,7 @@ BEGIN
    AND lease_token = 'd0000000-0000-4000-8000-000000000002';
  GET DIAGNOSTICS n = ROW_COUNT;
  IF n <> 1 THEN RAISE EXCEPTION 'current worker could not complete recovered step'; END IF;
-END $;
+END $crash_recovery$;
 
 SELECT set_config('app.worker','false',false);
 SELECT set_config('app.webhook','true',false);
