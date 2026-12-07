@@ -79,12 +79,15 @@ BEGIN
    AND step.step_type = 'prepare_recovery_draft'
    AND step.status = 'running'
    AND step.lease_token = p_lease_token
+   AND step.attempt_count BETWEEN 1 AND step.max_attempts
   LEFT JOIN public.commerce_events ce
     ON ce.id = execution.source_event_id
    AND ce.organization_id = p_organization_id
   LEFT JOIN public.revenue_opportunities opp
     ON opp.source_event_id = execution.source_event_id
    AND opp.organization_id = p_organization_id
+   AND opp.store_connection_id = ce.store_connection_id
+   AND opp.customer_id IS NOT DISTINCT FROM execution.customer_id
   LEFT JOIN public.store_connections sc
     ON sc.id = opp.store_connection_id
    AND sc.organization_id = p_organization_id
@@ -98,6 +101,8 @@ BEGIN
     AND execution.lease_expires_at > now()
     AND workflow.status = 'active'
     AND workflow.trigger_type = 'commerce.checkout_abandoned'
+    AND jsonb_typeof(workflow.definition) = 'object'
+    AND jsonb_object_length(workflow.definition) = 5
     AND workflow.definition->>'schema_version' = '1'
     AND workflow.definition->>'approval_required' = 'true'
     AND workflow.definition->>'outbound_enabled' = 'false'
