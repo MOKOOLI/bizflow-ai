@@ -254,6 +254,21 @@ export async function suppressRecoveryEmail(formData: FormData) {
              SELECT id::text FROM blocked_opportunities
            )
          RETURNING workflow_execution_id
+       ), cancelled_steps AS (
+         UPDATE workflow_execution_steps step
+         SET status = 'cancelled',
+             finished_at = now(),
+             error_code = 'CONTACT_SUPPRESSED',
+             error_message = 'Email contact suppressed by workspace operator.',
+             result_snapshot = COALESCE(step.result_snapshot, '{}'::jsonb) ||
+               jsonb_build_object('invalidated_by', 'contact_suppression'),
+             updated_at = now()
+         FROM cancelled_approvals ca
+         WHERE step.organization_id = $1
+           AND step.workflow_execution_id = ca.workflow_execution_id
+           AND step.step_key = 'request_human_approval'
+           AND step.status IN ('waiting_approval', 'succeeded')
+         RETURNING step.id
        )
        UPDATE workflow_executions we
        SET status = 'cancelled', finished_at = now(),
