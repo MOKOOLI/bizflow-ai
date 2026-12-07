@@ -1,6 +1,7 @@
 -- Run after all migrations in an ephemeral PostgreSQL database.
 CREATE ROLE bizflow_test_app NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
 GRANT USAGE ON SCHEMA public TO bizflow_test_app;
+GRANT EXECUTE ON FUNCTION public.get_worker_recovery_draft_input(uuid, uuid, uuid) TO bizflow_test_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO bizflow_test_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO bizflow_test_app;
 
@@ -40,6 +41,35 @@ INSERT INTO revenue_opportunities (id,organization_id,store_connection_id,custom
 ('b0000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000001','checkout-a','open');
 INSERT INTO approval_requests (id,organization_id,workflow_execution_id,action_type,action_payload) VALUES
 ('c0000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','review_recovery_draft','{"opportunity_id":"b0000000-0000-4000-8000-000000000001"}');
+
+-- A separate live lease is reserved for the read-only draft-input capability test.
+UPDATE customers
+SET marketing_consent = 'granted', consent_recorded_at = now()
+WHERE id = '50000000-0000-4000-8000-000000000001';
+UPDATE revenue_opportunities
+SET currency = 'EUR', estimated_value = 89.90, expires_at = now() + interval '2 days'
+WHERE id = 'b0000000-0000-4000-8000-000000000001';
+INSERT INTO workflow_executions
+  (id, organization_id, workflow_id, customer_id, source_event_id, idempotency_key,
+   status, lease_token, lease_expires_at)
+VALUES
+  ('80000000-0000-4000-8000-000000000003',
+   '20000000-0000-4000-8000-000000000001',
+   '70000000-0000-4000-8000-000000000001',
+   '50000000-0000-4000-8000-000000000001',
+   '60000000-0000-4000-8000-000000000001',
+   'draft-input-test', 'running',
+   'd0000000-0000-4000-8000-000000000003', now() + interval '5 minutes');
+INSERT INTO workflow_execution_steps
+  (id, organization_id, workflow_execution_id, step_key, step_type,
+   idempotency_key, status, attempt_count, lease_token)
+VALUES
+  ('a0000000-0000-4000-8000-000000000004',
+   '20000000-0000-4000-8000-000000000001',
+   '80000000-0000-4000-8000-000000000003',
+   'prepare_recovery_draft', 'prepare_recovery_draft',
+   'draft-input-step', 'running', 1,
+   'd0000000-0000-4000-8000-000000000003');
 
 
 -- The database must reject a second step identity/idempotency key even if
@@ -89,12 +119,57 @@ VALUES
 SET ROLE bizflow_test_app;
 SELECT set_config('app.organization_id','20000000-0000-4000-8000-000000000001',false);
 SELECT set_config('app.worker','true',false);
+DO $draft_input$
+DECLARE
+  projection record;
+  n integer;
+BEGIN
+  SELECT * INTO projection
+  FROM public.get_worker_recovery_draft_input(
+    '20000000-0000-4000-8000-000000000001',
+    '80000000-0000-4000-8000-000000000003',
+    'd0000000-0000-4000-8000-000000000003'
+  );
+  IF NOT FOUND THEN RAISE EXCEPTION 'valid leased draft input was not returned'; END IF;
+  IF projection.eligible IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'consented, open recovery opportunity should be eligible: %', projection.blockers;
+  END IF;
+  IF projection.store_name <> 'Store A' OR projection.currency <> 'EUR'
+     OR projection.estimated_value <> 89.90 THEN
+    RAISE EXCEPTION 'draft input projection fields are incorrect';
+  END IF;
+  IF to_jsonb(projection)::text ~* '(email|phone|full_name|email_normalized)' THEN
+    RAISE EXCEPTION 'draft input projection exposed customer contact PII';
+  END IF;
+
+  -- The function must restore the temporary SELECT capability before returning.
+  SELECT count(*) INTO n FROM customers;
+  IF n <> 0 THEN RAISE EXCEPTION 'draft-input SELECT capability leaked beyond function scope'; END IF;
+
+  SELECT count(*) INTO n
+  FROM public.get_worker_recovery_draft_input(
+    '20000000-0000-4000-8000-000000000001',
+    '80000000-0000-4000-8000-000000000003',
+    'd0000000-0000-4000-8000-000000000099'
+  );
+  IF n <> 0 THEN RAISE EXCEPTION 'stale lease unexpectedly returned draft input'; END IF;
+
+  BEGIN
+    PERFORM * FROM public.get_worker_recovery_draft_input(
+      '20000000-0000-4000-8000-000000000002',
+      '80000000-0000-4000-8000-000000000002',
+      'd0000000-0000-4000-8000-000000000002'
+    );
+    RAISE EXCEPTION 'cross-tenant draft input unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END $draft_input$;
 DO $crash_recovery$
 DECLARE n integer;
 BEGIN
  SELECT count(*) INTO n FROM workflows; IF n <> 1 THEN RAISE EXCEPTION 'worker workflow tenant leak: %',n; END IF;
- SELECT count(*) INTO n FROM workflow_executions; IF n <> 1 THEN RAISE EXCEPTION 'worker execution tenant leak: %',n; END IF;
- SELECT count(*) INTO n FROM workflow_execution_steps; IF n <> 2 THEN RAISE EXCEPTION 'worker step tenant leak: %',n; END IF;
+ SELECT count(*) INTO n FROM workflow_executions; IF n <> 2 THEN RAISE EXCEPTION 'worker execution tenant leak: %',n; END IF;
+ SELECT count(*) INTO n FROM workflow_execution_steps; IF n <> 3 THEN RAISE EXCEPTION 'worker step tenant leak: %',n; END IF;
  SELECT count(*) INTO n FROM customers; IF n <> 0 THEN RAISE EXCEPTION 'worker can read customers'; END IF;
  SELECT count(*) INTO n FROM store_connections; IF n <> 0 THEN RAISE EXCEPTION 'worker can read stores'; END IF;
  SELECT count(*) INTO n FROM commerce_events; IF n <> 0 THEN RAISE EXCEPTION 'worker can read commerce events'; END IF;
