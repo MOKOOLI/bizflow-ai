@@ -25,7 +25,7 @@ SET action_payload = ar.action_payload || jsonb_build_object(
 FROM revenue_opportunities opportunity
 WHERE ar.organization_id = opportunity.organization_id
   AND ar.action_type = 'review_recovery_draft'
-  AND ar.status = 'pending'
+  AND ar.status IN ('pending', 'approved')
   AND ar.action_payload->>'opportunity_id' = opportunity.id::text
   AND opportunity.draft_message IS NOT NULL
   AND ar.action_payload->>'message' = opportunity.draft_message;
@@ -37,7 +37,7 @@ WITH stale_approvals AS (
       decided_at = now(),
       decision_note = 'Draft version could not be verified during approval versioning rollout.'
   WHERE ar.action_type = 'review_recovery_draft'
-    AND ar.status = 'pending'
+    AND ar.status IN ('pending', 'approved')
     AND (
       ar.action_payload->>'draft_version' IS NULL
       OR ar.action_payload->>'draft_hash' IS NULL
@@ -54,7 +54,7 @@ cancelled_executions AS (
   FROM stale_approvals stale
   WHERE we.id = stale.workflow_execution_id
     AND we.organization_id = stale.organization_id
-    AND we.status = 'waiting_approval'
+    AND we.status IN ('waiting_approval', 'succeeded')
   RETURNING stale.organization_id, stale.opportunity_id
 )
 UPDATE revenue_opportunities opportunity
@@ -65,7 +65,7 @@ SET status = 'consent_required',
 FROM stale_approvals stale
 WHERE opportunity.organization_id = stale.organization_id
   AND opportunity.id::text = stale.opportunity_id
-  AND opportunity.status = 'approval_pending';
+  AND opportunity.status IN ('approval_pending', 'approved_not_sent');
 
 COMMENT ON COLUMN revenue_opportunities.draft_version IS
   'Monotonically increasing version; every change to draft_message must increment it and issue a new version-bound approval.';
