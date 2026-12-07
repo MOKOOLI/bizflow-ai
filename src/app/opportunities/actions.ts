@@ -162,27 +162,31 @@ async function decideApproval(formData: FormData, decision: "approved" | "reject
         [decision === "approved" ? "approved_not_sent" : "dismissed", opportunityId, account.primary_organization_id]
       );
     }
-    await client.query(
+    const completedExecution = await client.query<{ id: string }>(
       `UPDATE workflow_executions
        SET status = $1,
            finished_at = now(),
            result_snapshot = COALESCE(result_snapshot, '{}'::jsonb) || $3::jsonb
-       WHERE id = $2 AND organization_id = $4 AND status = 'waiting_approval'`,
+       WHERE id = $2 AND organization_id = $4 AND status = 'waiting_approval'
+       RETURNING id`,
       [
         decision === "approved" ? "succeeded" : "cancelled",
         row.workflow_execution_id,
         JSON.stringify({
           approval_id: approvalId,
-          draft_version: eligibleOpportunity.rows[0].draft_version,
+          draft_version: currentOpportunity.draft_version,
           outbound_enabled: false
         }),
         account.primary_organization_id
       ]
     );
+    if (completedExecution.rowCount !== 1) {
+      throw new Error("Workflow execution is no longer waiting for human approval.");
+    }
     await client.query(
       `INSERT INTO audit_logs (organization_id, actor_user_id, action, target_type, target_id, outcome, metadata)
        VALUES ($1, $2, $3, 'approval_request', $4, 'success', $5::jsonb)`,
-      [account.primary_organization_id, account.id, decision === "approved" ? "recovery_draft.approved" : "recovery_draft.rejected", approvalId, JSON.stringify({ opportunity_id: opportunityId ?? null, draft_version: eligibleOpportunity.rows[0].draft_version, outbound_sent: false })]
+      [account.primary_organization_id, account.id, decision === "approved" ? "recovery_draft.approved" : "recovery_draft.rejected", approvalId, JSON.stringify({ opportunity_id: opportunityId ?? null, draft_version: currentOpportunity.draft_version, outbound_sent: false })]
     );
   });
 
