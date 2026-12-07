@@ -107,7 +107,7 @@ BEGIN
     AND workflow.status = 'active'
     AND workflow.trigger_type = 'commerce.checkout_abandoned'
     AND jsonb_typeof(workflow.definition) = 'object'
-    AND jsonb_object_length(workflow.definition) = 5
+    AND (SELECT count(*) FROM jsonb_object_keys(workflow.definition)) = 5
     AND workflow.definition->>'schema_version' = '1'
     AND workflow.definition->>'approval_required' = 'true'
     AND workflow.definition->>'outbound_enabled' = 'false'
