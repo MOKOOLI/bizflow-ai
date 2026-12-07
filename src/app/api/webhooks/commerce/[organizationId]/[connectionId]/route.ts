@@ -370,6 +370,21 @@ export async function POST(request: Request, context: RouteContext) {
                      SELECT id::text FROM recovered_opportunity
                    )
                  RETURNING ar.workflow_execution_id
+               ), cancelled_steps AS (
+                 UPDATE workflow_execution_steps step
+                 SET status = 'cancelled',
+                     finished_at = now(),
+                     error_code = 'CHECKOUT_RECOVERED',
+                     error_message = 'Checkout converted before any outbound recovery action.',
+                     result_snapshot = COALESCE(step.result_snapshot, '{}'::jsonb) ||
+                       jsonb_build_object('invalidated_by', 'paid_order'),
+                     updated_at = now()
+                 FROM cancelled_approvals ca
+                 WHERE step.organization_id = $1
+                   AND step.workflow_execution_id = ca.workflow_execution_id
+                   AND step.step_key = 'request_human_approval'
+                   AND step.status IN ('waiting_approval', 'succeeded')
+                 RETURNING step.id
                ), cancelled_executions AS (
                  UPDATE workflow_executions we
                  SET status = 'cancelled',
