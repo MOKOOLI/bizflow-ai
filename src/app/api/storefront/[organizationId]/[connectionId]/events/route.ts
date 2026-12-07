@@ -116,6 +116,40 @@ export async function POST(request: Request, context: Context) {
         await client.query("DELETE FROM storefront_tracking_rate_limits WHERE store_connection_id = $1 AND window_started_at < now() - interval '48 hours'", [connectionId]);
       }
 
+      // Expire stale recovery opportunities and close their pending human approvals.
+      // This lazy, tenant-scoped sweep runs only after a trusted event is authenticated.
+      await client.query(
+        `WITH expired_opportunities AS (
+           UPDATE revenue_opportunities
+           SET status = 'expired', updated_at = now()
+           WHERE organization_id = $1
+             AND status IN ('open', 'consent_required', 'approval_pending', 'approved_not_sent')
+             AND expires_at <= now()
+           RETURNING id
+         ), expired_approvals AS (
+           UPDATE approval_requests ar
+           SET status = 'expired',
+               decided_at = now(),
+               decision_note = 'Recovery opportunity expired before review.'
+           WHERE ar.organization_id = $1
+             AND ar.status = 'pending'
+             AND ar.action_payload->>'opportunity_id' IN (
+               SELECT id::text FROM expired_opportunities
+             )
+           RETURNING ar.workflow_execution_id
+         )
+         UPDATE workflow_executions we
+         SET status = 'cancelled',
+             finished_at = now(),
+             error_code = 'OPPORTUNITY_EXPIRED',
+             error_message = 'Recovery opportunity expired before approval.'
+         FROM expired_approvals ea
+         WHERE we.id = ea.workflow_execution_id
+           AND we.organization_id = $1
+           AND we.status = 'waiting_approval'`,
+        [organizationId]
+      );
+
       const eventId = randomUUID();
       const customerEmail = safeText(body.email, 250)?.toLowerCase() ?? null;
       const externalCustomerId = safeText(body.customer_id, 250);
