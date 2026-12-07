@@ -27,3 +27,21 @@ test("contact suppression is tenant-scoped and channel-specific", () => {
   assert.match(migration, /current_setting\('app.organization_id', true\)/);
   assert.match(migration, /current_setting\('app.webhook', true\) = 'true'/);
 });
+
+const actions = readFileSync(
+  new URL("../src/app/opportunities/actions.ts", import.meta.url),
+  "utf8"
+);
+const opportunityPage = readFileSync(
+  new URL("../src/app/opportunities/page.tsx", import.meta.url),
+  "utf8"
+);
+
+test("workspace operators can suppress email and cancel outstanding recovery approvals", () => {
+  assert.match(actions, /customer\.email_suppressed/);
+  assert.match(actions, /CONTACT_SUPPRESSED/);
+  assert.match(actions, /status = 'cancelled'/);
+  assert.match(actions, /\["owner", "admin", "operator"\]/);
+  assert.match(opportunityPage, /Suppress email contact/);
+  assert.match(opportunityPage, /email_suppressed/);
+});
