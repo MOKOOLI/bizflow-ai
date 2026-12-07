@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth/server";
 import { query, withTenant } from "@/lib/db";
+import { hashRecoveryDraft } from "@/lib/recovery-draft";
 
 async function decideApproval(formData: FormData, decision: "approved" | "rejected") {
   const approvalId = String(formData.get("approvalId") ?? "");
@@ -27,14 +28,22 @@ async function decideApproval(formData: FormData, decision: "approved" | "reject
 
     // Re-check contact eligibility at approval time, not only when the draft was created.
     // Lock the customer first so approval and operator suppression serialize on the same row.
-    const candidate = await client.query<{ action_payload: { opportunity_id?: string } }>(
+    const candidate = await client.query<{
+      action_payload: {
+        opportunity_id?: string;
+        message?: string;
+        draft_version?: number;
+        draft_hash?: string;
+      };
+    }>(
       `SELECT action_payload FROM approval_requests
        WHERE id = $1 AND organization_id = $2 AND status = 'pending'
          AND action_type = 'review_recovery_draft'
        LIMIT 1`,
       [approvalId, account.primary_organization_id]
     );
-    const candidateOpportunityId = candidate.rows[0]?.action_payload?.opportunity_id;
+    const approvalPayload = candidate.rows[0]?.action_payload;
+    const candidateOpportunityId = approvalPayload?.opportunity_id;
     if (!candidateOpportunityId) throw new Error("This recovery approval is no longer available.");
 
     const candidateOpportunity = await client.query<{ customer_id: string | null }>(
@@ -42,37 +51,65 @@ async function decideApproval(formData: FormData, decision: "approved" | "reject
       [candidateOpportunityId, account.primary_organization_id]
     );
     const candidateCustomerId = candidateOpportunity.rows[0]?.customer_id;
-    if (!candidateCustomerId) throw new Error("A customer identity is required before approving an email recovery draft.");
 
-    const contact = await client.query<{ marketing_consent: string; email_normalized: string | null }>(
-      `SELECT marketing_consent, email_normalized FROM customers
-       WHERE id = $1 AND organization_id = $2 FOR UPDATE`,
-      [candidateCustomerId, account.primary_organization_id]
-    );
-    if (!contact.rows[0] || contact.rows[0].marketing_consent !== "granted" || !contact.rows[0].email_normalized) {
-      throw new Error("Email recovery cannot be approved without recorded consent and a valid email address.");
+    // Rejections must remain possible after consent withdrawal or suppression.
+    // Only an approval decision needs fresh contact eligibility.
+    if (decision === "approved") {
+      if (!candidateCustomerId) {
+        throw new Error("A customer identity is required before approving an email recovery draft.");
+      }
+
+      // Lock the customer first so approval and operator suppression serialize.
+      const contact = await client.query<{ marketing_consent: string; email_normalized: string | null }>(
+        `SELECT marketing_consent, email_normalized FROM customers
+         WHERE id = $1 AND organization_id = $2 FOR UPDATE`,
+        [candidateCustomerId, account.primary_organization_id]
+      );
+      if (!contact.rows[0] || contact.rows[0].marketing_consent !== "granted" || !contact.rows[0].email_normalized) {
+        throw new Error("Email recovery cannot be approved without recorded consent and a valid email address.");
+      }
+
+      const suppression = await client.query<{ suppressed: boolean }>(
+        `SELECT EXISTS (
+           SELECT 1 FROM customer_contact_suppressions
+           WHERE organization_id = $1 AND customer_id = $2
+             AND channel = 'email' AND lifted_at IS NULL
+         ) AS suppressed`,
+        [account.primary_organization_id, candidateCustomerId]
+      );
+      if (suppression.rows[0]?.suppressed) {
+        throw new Error("Email recovery is blocked because this customer has opted out.");
+      }
     }
 
-    const suppression = await client.query<{ suppressed: boolean }>(
-      `SELECT EXISTS (
-         SELECT 1 FROM customer_contact_suppressions
-         WHERE organization_id = $1 AND customer_id = $2
-           AND channel = 'email' AND lifted_at IS NULL
-       ) AS suppressed`,
-      [account.primary_organization_id, candidateCustomerId]
-    );
-    if (suppression.rows[0]?.suppressed) {
-      throw new Error("Email recovery is blocked because this customer has opted out.");
-    }
-
-    // Re-read after acquiring the customer lock. A concurrent suppression may
-    // have changed the opportunity while this transaction was waiting.
-    const eligibleOpportunity = await client.query<{ status: string }>(
-      "SELECT status FROM revenue_opportunities WHERE id = $1 AND organization_id = $2 LIMIT 1",
+    // Lock and re-read the opportunity after the customer lock. The exact
+    // draft body and monotonically increasing version must still match.
+    const eligibleOpportunity = await client.query<{
+      status: string;
+      draft_message: string | null;
+      draft_version: number;
+    }>(
+      `SELECT status, draft_message, draft_version
+       FROM revenue_opportunities
+       WHERE id = $1 AND organization_id = $2
+       LIMIT 1 FOR UPDATE`,
       [candidateOpportunityId, account.primary_organization_id]
     );
-    if (eligibleOpportunity.rows[0]?.status !== "approval_pending") {
+    const currentOpportunity = eligibleOpportunity.rows[0];
+    if (currentOpportunity?.status !== "approval_pending") {
       throw new Error("This recovery opportunity is no longer eligible for approval.");
+    }
+
+    const currentDraftHash = currentOpportunity.draft_message
+      ? hashRecoveryDraft(currentOpportunity.draft_message)
+      : null;
+    if (decision === "approved" && (
+      approvalPayload?.draft_version !== currentOpportunity.draft_version ||
+      !approvalPayload?.draft_hash ||
+      approvalPayload.draft_hash !== currentDraftHash ||
+      approvalPayload.message !== currentOpportunity.draft_message
+    )) {
+      throw new Error("This recovery draft changed after the approval request. A new review is required.");
     }
 
     const approval = await client.query<{ workflow_execution_id: string; action_payload: { opportunity_id?: string } }>(
@@ -93,16 +130,27 @@ async function decideApproval(formData: FormData, decision: "approved" | "reject
         [decision === "approved" ? "approved_not_sent" : "dismissed", opportunityId, account.primary_organization_id]
       );
     }
-    if (decision === "rejected") {
-      await client.query(
-        "UPDATE workflow_executions SET status = 'cancelled', finished_at = now() WHERE id = $1 AND organization_id = $2 AND status = 'waiting_approval'",
-        [row.workflow_execution_id, account.primary_organization_id]
-      );
-    }
+    await client.query(
+      `UPDATE workflow_executions
+       SET status = $1,
+           finished_at = now(),
+           result_snapshot = COALESCE(result_snapshot, '{}'::jsonb) || $3::jsonb
+       WHERE id = $2 AND organization_id = $4 AND status = 'waiting_approval'`,
+      [
+        decision === "approved" ? "succeeded" : "cancelled",
+        row.workflow_execution_id,
+        JSON.stringify({
+          approval_id: approvalId,
+          draft_version: eligibleOpportunity.rows[0].draft_version,
+          outbound_enabled: false
+        }),
+        account.primary_organization_id
+      ]
+    );
     await client.query(
       `INSERT INTO audit_logs (organization_id, actor_user_id, action, target_type, target_id, outcome, metadata)
        VALUES ($1, $2, $3, 'approval_request', $4, 'success', $5::jsonb)`,
-      [account.primary_organization_id, account.id, decision === "approved" ? "recovery_draft.approved" : "recovery_draft.rejected", approvalId, JSON.stringify({ opportunity_id: opportunityId ?? null, outbound_sent: false })]
+      [account.primary_organization_id, account.id, decision === "approved" ? "recovery_draft.approved" : "recovery_draft.rejected", approvalId, JSON.stringify({ opportunity_id: opportunityId ?? null, draft_version: eligibleOpportunity.rows[0].draft_version, outbound_sent: false })]
     );
   });
 
@@ -157,7 +205,7 @@ export async function suppressRecoveryEmail(formData: FormData) {
     await client.query(
       `WITH blocked_opportunities AS (
          UPDATE revenue_opportunities
-         SET status = 'consent_required', draft_message = NULL, updated_at = now()
+         SET status = 'consent_required', draft_message = NULL, draft_version = draft_version + 1, updated_at = now()
          WHERE organization_id = $1 AND customer_id = $2
            AND status IN ('open', 'consent_required', 'approval_pending', 'approved_not_sent')
          RETURNING id
