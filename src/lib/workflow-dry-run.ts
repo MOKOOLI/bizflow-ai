@@ -127,11 +127,19 @@ export function buildWorkflowDryRunReport(input: WorkflowDryRunInput): WorkflowD
   });
 
   if (input.executionStatus === "succeeded") {
+    const allStepsSucceeded = expected.length > 0 &&
+      expected.every((expectedStep) =>
+        planned.some((step) => step.key === expectedStep.key && step.status === "succeeded")
+      );
+    if (!allStepsSucceeded) {
+      blockers.push("Execution is marked succeeded before every expected workflow step succeeded.");
+    }
+    const completedCleanly = blockers.length === 0 && allStepsSucceeded;
     return {
-      mode: "dry_run", valid: blockers.length === 0,
+      mode: "dry_run", valid: completedCleanly,
       execution_status: input.executionStatus, workflow_status: input.workflowStatus,
       trigger_type: triggerValid ? String(input.triggerType) : null, next_step: null,
-      decision: "already_complete", blockers, steps: planned,
+      decision: completedCleanly ? "already_complete" : "blocked", blockers, steps: planned,
       safety: { database_writes: false, external_provider_calls: false, customer_contact: false, approval_bypassed: false }
     };
   }
