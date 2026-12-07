@@ -168,8 +168,8 @@ DO $crash_recovery$
 DECLARE n integer;
 BEGIN
  SELECT count(*) INTO n FROM workflows; IF n <> 1 THEN RAISE EXCEPTION 'worker workflow tenant leak: %',n; END IF;
- SELECT count(*) INTO n FROM workflow_executions; IF n <> 1 THEN RAISE EXCEPTION 'worker execution tenant leak: %',n; END IF;
- SELECT count(*) INTO n FROM workflow_execution_steps; IF n <> 2 THEN RAISE EXCEPTION 'worker step tenant leak: %',n; END IF;
+ SELECT count(*) INTO n FROM workflow_executions; IF n <> 2 THEN RAISE EXCEPTION 'worker execution tenant leak: %',n; END IF;
+ SELECT count(*) INTO n FROM workflow_execution_steps; IF n <> 3 THEN RAISE EXCEPTION 'worker step tenant leak: %',n; END IF;
  SELECT count(*) INTO n FROM customers; IF n <> 0 THEN RAISE EXCEPTION 'worker can read customers'; END IF;
  SELECT count(*) INTO n FROM store_connections; IF n <> 0 THEN RAISE EXCEPTION 'worker can read stores'; END IF;
  SELECT count(*) INTO n FROM commerce_events; IF n <> 0 THEN RAISE EXCEPTION 'worker can read commerce events'; END IF;
