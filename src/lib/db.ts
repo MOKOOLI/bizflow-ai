@@ -105,7 +105,8 @@ export async function withWebhook<T>(
 
 /**
  * Internal worker context. Unlike withWebhook, this grants RLS access only
- * to workflows and workflow_executions after migration 0017 is applied.
+ * to workflows, workflow_executions, and workflow_execution_steps after
+ * migrations 0017 and 0018 are applied.
  * Callers must authenticate the worker before entering this transaction.
  */
 export async function withWorker<T>(
