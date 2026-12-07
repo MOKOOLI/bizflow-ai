@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test:webhooks": "node --experimental-strip-types --test tests/webhook-security.test.mjs tests/revenue-attribution.test.mjs tests/recovered-revenue-reporting.test.mjs tests/recovery-lifecycle.test.mjs tests/contact-suppression.test.mjs"
+    "test:webhooks": "node --experimental-strip-types --test tests/webhook-security.test.mjs tests/revenue-attribution.test.mjs tests/recovered-revenue-reporting.test.mjs tests/recovery-lifecycle.test.mjs tests/contact-suppression.test.mjs tests/workflow-observability.test.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
