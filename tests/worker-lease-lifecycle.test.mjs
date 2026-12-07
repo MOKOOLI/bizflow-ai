@@ -11,7 +11,7 @@ const auth = readFileSync(new URL("../src/lib/worker-auth.ts", import.meta.url),
 test("all worker lifecycle operations share strong secret authentication and tenant-scoped transactions", () => {
   for (const route of [heartbeat, complete, fail]) {
     assert.match(route, /getWorkerAuthorizationStatus\(request\)/);
-    assert.match(route, /withWebhook\(organizationId/);
+    assert.match(route, /withWorker\(organizationId/);
     assert.match(route, /organization_id = \$1/);
     assert.match(route, /lease_token = \$3/);
     assert.match(route, /lease_expires_at > now\(\)/);
