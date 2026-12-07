@@ -41,6 +41,27 @@ INSERT INTO revenue_opportunities (id,organization_id,store_connection_id,custom
 INSERT INTO approval_requests (id,organization_id,workflow_execution_id,action_type,action_payload) VALUES
 ('c0000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','review_recovery_draft','{"opportunity_id":"b0000000-0000-4000-8000-000000000001"}');
 
+
+-- The database must reject a second step identity/idempotency key even if
+-- application-level initialization is retried concurrently.
+DO $
+BEGIN
+  BEGIN
+    INSERT INTO workflow_execution_steps
+      (organization_id, workflow_execution_id, step_key, step_type, idempotency_key, status)
+    VALUES
+      ('20000000-0000-4000-8000-000000000001',
+       '80000000-0000-4000-8000-000000000001',
+       'duplicate_step_identity',
+       'prepare_recovery_draft',
+       'step-a',
+       'pending');
+    RAISE EXCEPTION 'duplicate tenant idempotency key unexpectedly succeeded';
+  EXCEPTION WHEN unique_violation THEN
+    NULL;
+  END;
+END $;
+
 SET ROLE bizflow_test_app;
 SELECT set_config('app.organization_id','20000000-0000-4000-8000-000000000001',false);
 SELECT set_config('app.worker','true',false);
