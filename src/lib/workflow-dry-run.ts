@@ -2,7 +2,7 @@ import {
   isSupportedWorkflowTrigger,
   isWorkflowDefinitionV1,
   type WorkflowDefinitionV1
-} from "@/lib/workflow-definition";
+} from "./workflow-definition.ts";
 
 export type DryRunStep = {
   id: string;
