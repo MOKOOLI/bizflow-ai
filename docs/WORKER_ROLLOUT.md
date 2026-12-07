@@ -10,6 +10,7 @@ The application currently provides:
 - Fenced execution leases and bounded retry scheduling.
 - A dedicated `withWorker` database context.
 - A durable per-step ledger schema (migration 0018).
+- A strict version-1 workflow definition validator with a small trigger and step-type allowlist.
 
 The worker endpoints currently lease and update execution records only. They do not interpret workflow definitions, execute arbitrary actions, call external providers, or send customer messages.
 
@@ -41,8 +42,8 @@ Before deploying a worker:
 
 Do not enable real execution until all of these are implemented and tested:
 
-- A strict, versioned workflow-definition schema.
-- An explicit action allowlist; unknown action types must fail closed.
+- Expand the strict, versioned workflow-definition schema only through reviewed schema versions.
+- Keep the explicit action allowlist narrow; unknown action types must fail closed. The current validator accepts draft preparation and human-approval steps only; it does not execute them.
 - Per-step idempotency and durable state transitions.
 - Approval state revalidation immediately before any consequential action.
 - Fresh consent and suppression checks immediately before any customer contact.
