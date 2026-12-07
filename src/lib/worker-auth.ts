@@ -25,3 +25,26 @@ export function getWorkerAuthorizationStatus(
   const suppliedDigest = createHash("sha256").update(suppliedSecret).digest();
   return timingSafeEqual(expectedDigest, suppliedDigest) ? "authorized" : "unauthorized";
 }
+
+
+/**
+ * Restrict this worker process to an explicit comma-separated organization
+ * allowlist. Missing or malformed configuration fails closed; the shared
+ * worker secret alone never grants access to every tenant.
+ */
+export function getWorkerOrganizationScopeStatus(
+  organizationId: string
+): "not_configured" | "forbidden" | "allowed" {
+  const configured = process.env.BIZFLOW_WORKER_ALLOWED_ORGANIZATIONS;
+  if (!configured) return "not_configured";
+
+  const allowedOrganizations = configured.split(",").map((value) => value.trim());
+  if (allowedOrganizations.length === 0 ||
+      allowedOrganizations.some((value) => !isWorkerUuid(value))) {
+    return "not_configured";
+  }
+
+  return allowedOrganizations.some((value) => value.toLowerCase() === organizationId.toLowerCase())
+    ? "allowed"
+    : "forbidden";
+}
