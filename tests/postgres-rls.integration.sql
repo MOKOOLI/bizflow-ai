@@ -37,8 +37,34 @@ INSERT INTO workflow_execution_steps (id,organization_id,workflow_execution_id,s
 INSERT INTO commerce_orders (id,organization_id,store_connection_id,customer_id,external_order_id,order_status,currency,total_amount) VALUES
 ('61000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001','order-a','processing','EUR',10),
 ('61000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000002','40000000-0000-4000-8000-000000000002','50000000-0000-4000-8000-000000000002','order-b','processing','EUR',20);
-INSERT INTO revenue_opportunities (id,organization_id,store_connection_id,customer_id,source_event_id,external_checkout_id,status) VALUES
-('b0000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000001','checkout-a','open');
+INSERT INTO revenue_opportunities (id,organization_id,store_connection_id,customer_id,source_event_id,external_checkout_id,status,draft_message) VALUES
+('b0000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000001','checkout-a','open','Initial fixture draft');
+DO $draft_version_guard$
+DECLARE current_version integer;
+BEGIN
+  BEGIN
+    UPDATE revenue_opportunities
+    SET draft_message = 'Mutation without version increment'
+    WHERE id = 'b0000000-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'draft mutation without version increment unexpectedly succeeded';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  UPDATE revenue_opportunities
+  SET draft_message = 'Versioned fixture draft', draft_version = draft_version + 1
+  WHERE id = 'b0000000-0000-4000-8000-000000000001'
+  RETURNING draft_version INTO current_version;
+  IF current_version <> 2 THEN RAISE EXCEPTION 'draft version did not increment'; END IF;
+
+  BEGIN
+    UPDATE revenue_opportunities
+    SET draft_version = 1
+    WHERE id = 'b0000000-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'draft version rollback unexpectedly succeeded';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+END
+$draft_version_guard$;
 INSERT INTO approval_requests (id,organization_id,workflow_execution_id,action_type,action_payload) VALUES
 ('c0000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','review_recovery_draft','{"opportunity_id":"b0000000-0000-4000-8000-000000000001"}');
 
