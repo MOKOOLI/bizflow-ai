@@ -41,6 +41,8 @@ Keep this compiler separate from the dry-run HTTP handler. Reuse shared validati
 
 ### Phase B — narrowly scoped draft-input capability
 
+The process-level organization allowlist is a prerequisite hardening step, not a draft-input capability. It does not grant access to customer or commerce data and does not change generic worker RLS.
+
 Before draft preparation can read business data, define the exact minimum input contract. Prefer a server-owned, tenant-checked database projection or narrowly scoped database capability over broad table grants.
 
 A future database function or projection must:
