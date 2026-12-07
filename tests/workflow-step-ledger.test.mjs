@@ -32,7 +32,8 @@ test("rollout documentation preserves disabled execution and explicit migration 
   assert.match(rollout, /0016_workflow_worker_leases\.sql/);
   assert.match(rollout, /0017_worker_rls_scope\.sql/);
   assert.match(rollout, /0018_workflow_execution_steps\.sql/);
-  assert.match(rollout, /do not interpret workflow definitions/);
+  assert.match(rollout, /strictly validated workflow definition/);
+  assert.match(rollout, /does not execute step actions/);
   assert.match(rollout, /must remain disabled/);
   assert.match(rollout, /does not mean production is migrated or the worker is running/);
 });
