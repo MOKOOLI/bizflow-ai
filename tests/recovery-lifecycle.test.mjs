@@ -14,9 +14,9 @@ const storefront = readFileSync(
 test("paid checkout recovery cancels its pending approval and waiting execution", () => {
   assert.match(webhook, /recovered_opportunity AS/);
   assert.match(webhook, /cancelled_approvals AS/);
-  assert.match(webhook, /Checkout converted to a paid order before approval/);
+  assert.match(webhook, /Checkout converted to a paid order before any outbound action/);
   assert.match(webhook, /CHECKOUT_RECOVERED/);
-  assert.match(webhook, /we\.status = 'waiting_approval'/);
+  assert.match(webhook, /we\.status IN \('waiting_approval', 'succeeded'\)/);
 });
 
 test("expired opportunities expire pending approvals and cancel waiting executions", () => {
@@ -24,8 +24,9 @@ test("expired opportunities expire pending approvals and cancel waiting executio
     assert.match(source, /expired_opportunities AS/);
     assert.match(source, /expires_at <= now\(\)/);
     assert.match(source, /status = 'expired'/);
-    assert.match(source, /Recovery opportunity expired before review/);
+    assert.match(source, /Recovery opportunity expired before any outbound action/);
     assert.match(source, /OPPORTUNITY_EXPIRED/);
+    assert.match(source, /ar\.status IN \('pending', 'approved'\)/);
   }
 });
 
