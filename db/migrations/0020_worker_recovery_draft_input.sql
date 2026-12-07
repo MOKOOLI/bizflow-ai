@@ -18,9 +18,11 @@ RETURNS TABLE (
   expires_at timestamptz
 )
 LANGUAGE plpgsql
-SECURITY DEFINER
+SECURITY INVOKER
 SET search_path = pg_catalog, public
-AS $$
+AS $
+DECLARE
+  previous_draft_input text;
 BEGIN
   IF current_setting('app.worker', true) IS DISTINCT FROM 'true'
      OR nullif(current_setting('app.organization_id', true), '')::uuid
@@ -28,6 +30,9 @@ BEGIN
     RAISE EXCEPTION 'Worker draft-input context is not authorized'
       USING ERRCODE = '42501';
   END IF;
+
+  previous_draft_input := current_setting('app.worker_draft_input', true);
+  PERFORM set_config('app.worker_draft_input', 'true', true);
 
   RETURN QUERY
   SELECT
@@ -116,10 +121,43 @@ BEGIN
     AND workflow.definition->'steps'->1 =
       '{"key":"request_human_approval","type":"request_human_approval"}'::jsonb
   LIMIT 1;
-END;
-$$;
 
+  PERFORM set_config(
+    'app.worker_draft_input',
+    coalesce(nullif(previous_draft_input, ''), 'false'),
+    true
+  );
+END;
+$;
+
+-- This function runs as the application role. RLS grants it a temporary,
+-- SELECT-only capability while the function executes; it does not bypass RLS.
 REVOKE ALL ON FUNCTION public.get_worker_recovery_draft_input(uuid, uuid, uuid) FROM PUBLIC;
+
+DO $draft_input_policies$
+DECLARE
+  table_name text;
+BEGIN
+  FOREACH table_name IN ARRAY ARRAY[
+    'customers',
+    'commerce_events',
+    'revenue_opportunities',
+    'store_connections',
+    'customer_contact_suppressions'
+  ]
+  LOOP
+    EXECUTE format('DROP POLICY IF EXISTS worker_draft_input_read ON public.%I', table_name);
+    EXECUTE format(
+      'CREATE POLICY worker_draft_input_read ON public.%I FOR SELECT USING (
+        organization_id = nullif(current_setting(''app.organization_id'', true), '''')::uuid
+        AND current_setting(''app.worker'', true) = ''true''
+        AND current_setting(''app.worker_draft_input'', true) = ''true''
+      )',
+      table_name
+    );
+  END LOOP;
+END
+$draft_input_policies$;
 DO $grant_worker_draft_input$
 BEGIN
   EXECUTE format(
