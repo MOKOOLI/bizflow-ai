@@ -1,6 +1,7 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { withWebhook } from "@/lib/db";
+import { hashRecoveryDraft } from "@/lib/recovery-draft";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -176,13 +177,29 @@ export async function POST(request: Request, context: Context) {
       }
       let customerName: string | null = null;
       let consent = "unknown";
+      let hasEmailAddress = false;
+      let emailSuppressed = false;
       if (customerId) {
-        const customer = await client.query<{ full_name: string | null; marketing_consent: string }>(
-          "SELECT full_name, marketing_consent FROM customers WHERE id = $1 AND organization_id = $2 LIMIT 1",
+        const customer = await client.query<{
+          full_name: string | null;
+          marketing_consent: string;
+          email_normalized: string | null;
+        }>(
+          "SELECT full_name, marketing_consent, email_normalized FROM customers WHERE id = $1 AND organization_id = $2 LIMIT 1",
           [customerId, organizationId]
         );
         customerName = customer.rows[0]?.full_name ?? null;
         consent = customer.rows[0]?.marketing_consent ?? "unknown";
+        hasEmailAddress = Boolean(customer.rows[0]?.email_normalized);
+        const suppression = await client.query<{ suppressed: boolean }>(
+          `SELECT EXISTS (
+             SELECT 1 FROM customer_contact_suppressions
+             WHERE organization_id = $1 AND customer_id = $2
+               AND channel = 'email' AND lifted_at IS NULL
+           ) AS suppressed`,
+          [organizationId, customerId]
+        );
+        emailSuppressed = suppression.rows[0]?.suppressed === true;
       }
 
       const safePayload = {
@@ -202,29 +219,46 @@ export async function POST(request: Request, context: Context) {
       );
       if (!event.rows[0]) return { duplicate: true, opportunityCreated: false };
 
-      const draft = consent === "granted"
+      const emailEligible = consent === "granted" && hasEmailAddress && !emailSuppressed;
+      const draft = emailEligible
         ? `Hi${customerName ? ` ${customerName.split(" ")[0]}` : ""}, you still have items waiting in your checkout. If you'd like to complete your purchase, you can return to your cart whenever it suits you.`
         : null;
+      const draftVersion = 1;
+      const draftHash = draft ? hashRecoveryDraft(draft) : null;
       const opportunity = await client.query<{ id: string }>(
         `INSERT INTO revenue_opportunities
           (organization_id, store_connection_id, customer_id, source_event_id, external_checkout_id,
-           status, currency, estimated_value, draft_message)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+           status, currency, estimated_value, draft_message, draft_version)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          ON CONFLICT (source_event_id) DO NOTHING RETURNING id`,
         [organizationId, connectionId, customerId, event.rows[0].id, checkoutId,
-          consent === "granted" ? "approval_pending" : "consent_required", currency, amount, draft]
+          emailEligible ? "approval_pending" : "consent_required", currency, amount, draft, draftVersion]
       );
 
-      if (opportunity.rows[0] && consent === "granted") {
+      if (opportunity.rows[0] && emailEligible && draft && draftHash) {
+        const workflowTrigger = "commerce.checkout_abandoned";
+        const workflowDefinition = {
+          schema_version: 1,
+          approval_required: true,
+          outbound_enabled: false,
+          attribution_window_hours: 72,
+          steps: [
+            { key: "prepare_recovery_draft", type: "prepare_recovery_draft" },
+            { key: "request_human_approval", type: "request_human_approval" }
+          ]
+        };
         const workflow = await client.query<{ id: string }>(
           `INSERT INTO workflows
             (organization_id, name, workflow_key, description, trigger_type, status, definition)
            VALUES ($1, 'Abandoned checkout recovery', 'abandoned_checkout_recovery',
-             'Prepare a consent-aware recovery draft for human approval.', 'commerce.checkout_abandoned',
-             'active', $2::jsonb)
-           ON CONFLICT (organization_id, workflow_key) DO UPDATE SET updated_at = now()
+             'Prepare a consent-aware recovery draft for human approval.', $2,
+             'active', $3::jsonb)
+           ON CONFLICT (organization_id, workflow_key) DO UPDATE SET
+             trigger_type = EXCLUDED.trigger_type,
+             definition = EXCLUDED.definition,
+             updated_at = now()
            RETURNING id`,
-          [organizationId, JSON.stringify({ approval_required: true, outbound_enabled: false, attribution_window_hours: 72 })]
+          [organizationId, workflowTrigger, JSON.stringify(workflowDefinition)]
         );
         const workflowId = workflow.rows[0]?.id;
         if (workflowId) {
@@ -241,7 +275,14 @@ export async function POST(request: Request, context: Context) {
               `INSERT INTO approval_requests (organization_id, workflow_execution_id, action_type, action_payload)
                VALUES ($1, $2, 'review_recovery_draft', $3::jsonb)`,
               [organizationId, execution.rows[0].id,
-                JSON.stringify({ opportunity_id: opportunity.rows[0].id, message: draft, channel: "not_configured", send_enabled: false })]
+                JSON.stringify({
+                  opportunity_id: opportunity.rows[0].id,
+                  message: draft,
+                  draft_version: draftVersion,
+                  draft_hash: draftHash,
+                  channel: "not_configured",
+                  send_enabled: false
+                })]
             );
           }
         }
