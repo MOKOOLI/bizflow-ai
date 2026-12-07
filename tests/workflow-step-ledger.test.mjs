@@ -32,12 +32,13 @@ test("rollout documentation preserves disabled execution and explicit migration 
     "0015_customer_contact_suppression.sql",
     "0016_workflow_worker_leases.sql",
     "0017_worker_rls_scope.sql",
-    "0018_workflow_execution_steps.sql"
+    "0018_workflow_execution_steps.sql",
+    "0019_workflow_step_fencing.sql"
   ]) {
     assert.ok(rollout.includes(migrationName), `missing migration reference: ${migrationName}`);
   }
   assert.ok(rollout.includes("strictly validated workflow definition"));
   assert.ok(rollout.includes("do not execute workflow actions"));
   assert.ok(rollout.includes("must remain disabled"));
-  assert.ok(rollout.includes("does not mean production is migrated or the worker is running"));
+  assert.ok(rollout.includes("Repository changes alone do not mean production is migrated or the worker is running"));
 });
