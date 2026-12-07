@@ -142,6 +142,10 @@ BEGIN
     RAISE EXCEPTION 'draft input projection exposed customer contact PII';
   END IF;
 
+  -- The function must restore the temporary SELECT capability before returning.
+  SELECT count(*) INTO n FROM customers;
+  IF n <> 0 THEN RAISE EXCEPTION 'draft-input SELECT capability leaked beyond function scope'; END IF;
+
   SELECT count(*) INTO n
   FROM public.get_worker_recovery_draft_input(
     '20000000-0000-4000-8000-000000000001',
