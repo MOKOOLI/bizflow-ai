@@ -200,7 +200,7 @@ export async function POST(request: Request, context: RouteContext) {
            UPDATE approval_requests ar
            SET status = 'expired',
                decided_at = now(),
-               decision_note = 'Recovery opportunity expired before review.'
+               decision_note = 'Recovery opportunity expired before any outbound action.'
            WHERE ar.organization_id = $1
              AND ar.status IN ('pending', 'approved')
              AND ar.action_payload->>'opportunity_id' IN (
@@ -212,7 +212,7 @@ export async function POST(request: Request, context: RouteContext) {
          SET status = 'cancelled',
              finished_at = now(),
              error_code = 'OPPORTUNITY_EXPIRED',
-             error_message = 'Recovery opportunity expired before approval.'
+             error_message = 'Recovery opportunity expired before any outbound recovery action.'
          FROM expired_approvals ea
          WHERE we.id = ea.workflow_execution_id
            AND we.organization_id = $1
@@ -348,7 +348,7 @@ export async function POST(request: Request, context: RouteContext) {
                  UPDATE approval_requests ar
                  SET status = 'cancelled',
                      decided_at = now(),
-                     decision_note = 'Checkout converted to a paid order before approval.'
+                     decision_note = 'Checkout converted to a paid order before any outbound action.'
                  WHERE ar.organization_id = $1
                    AND ar.status IN ('pending', 'approved')
                    AND ar.action_payload->>'opportunity_id' IN (
@@ -360,7 +360,7 @@ export async function POST(request: Request, context: RouteContext) {
                  SET status = 'cancelled',
                      finished_at = now(),
                      error_code = 'CHECKOUT_RECOVERED',
-                     error_message = 'Checkout converted before recovery approval.'
+                     error_message = 'Checkout converted before any outbound recovery action.'
                  FROM cancelled_approvals ca
                  WHERE we.id = ca.workflow_execution_id
                    AND we.organization_id = $1
