@@ -15,7 +15,7 @@ export default async function EventsPage() {
   if (!account?.primary_organization_id) redirect("/onboarding");
 
   const data = await withTenant(account.id, account.primary_organization_id, async (client) => {
-    const [count, rows] = await Promise.all([
+    const [count, rows, health] = await Promise.all([
       client.query<{ total: string }>("SELECT count(*)::text AS total FROM commerce_events"),
       client.query<{
         id: string;
@@ -32,9 +32,34 @@ export default async function EventsPage() {
          JOIN store_connections s ON s.id = e.store_connection_id
          ORDER BY e.received_at DESC
          LIMIT 100`
+      ),
+      client.query<{
+        active_sources: string;
+        invalid_signatures: string;
+        duplicate_deliveries: string;
+        last_invalid_signature_at: string | null;
+        last_duplicate_delivery_at: string | null;
+      }>(
+        `SELECT
+           count(*) FILTER (WHERE status = 'active')::text AS active_sources,
+           COALESCE(sum(invalid_signature_count), 0)::text AS invalid_signatures,
+           COALESCE(sum(duplicate_delivery_count), 0)::text AS duplicate_deliveries,
+           max(last_invalid_signature_at) AS last_invalid_signature_at,
+           max(last_duplicate_delivery_at) AS last_duplicate_delivery_at
+         FROM store_connections`
       )
     ]);
-    return { total: Number(count.rows[0]?.total ?? 0), events: rows.rows };
+    return {
+      total: Number(count.rows[0]?.total ?? 0),
+      events: rows.rows,
+      health: {
+        active_sources: Number(health.rows[0]?.active_sources ?? 0),
+        invalid_signatures: Number(health.rows[0]?.invalid_signatures ?? 0),
+        duplicate_deliveries: Number(health.rows[0]?.duplicate_deliveries ?? 0),
+        last_invalid_signature_at: health.rows[0]?.last_invalid_signature_at ?? null,
+        last_duplicate_delivery_at: health.rows[0]?.last_duplicate_delivery_at ?? null
+      }
+    };
   });
 
   return (
@@ -44,10 +69,11 @@ export default async function EventsPage() {
           <div><div className="eyebrow mb-2">EVENT OBSERVABILITY</div><h1 className="text-3xl font-semibold tracking-tight text-white">Event ledger</h1><p className="mt-2 text-sm text-slate-500">A traceable record of commerce signals received by this workspace.</p></div>
           <Link href="/integrations" className="inline-flex items-center gap-2 rounded-xl border border-emerald-300/20 bg-emerald-300/[0.07] px-4 py-2.5 text-xs font-semibold text-emerald-200">Manage sources <ArrowUpRight size={14}/></Link>
         </div>
-        <div className="mb-5 grid gap-3 sm:grid-cols-3">
-          <div className="surface rounded-2xl p-5"><div className="mb-3 flex items-center justify-between text-xs text-slate-400">Events received <Database size={15} className="text-emerald-300"/></div><div className="text-3xl font-semibold text-white">{data.total.toLocaleString()}</div><div className="mt-2 text-[10px] text-slate-600">Stored in the tenant event ledger</div></div>
-          <div className="surface rounded-2xl p-5"><div className="mb-3 text-xs text-slate-400">Processing pipeline</div><div className="text-lg font-semibold text-white">Ingestion live</div><div className="mt-2 text-[10px] text-slate-600">Workflow execution is the next stage</div></div>
-          <div className="surface rounded-2xl p-5"><div className="mb-3 text-xs text-slate-400">Security</div><div className="mt-1 flex items-center gap-2 text-lg font-semibold text-white"><ShieldCheck size={17} className="text-emerald-300"/> Signature checked</div><div className="mt-2 text-[10px] text-slate-600">Invalid signatures are rejected</div></div>
+        <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="surface rounded-2xl p-5"><div className="mb-3 flex items-center justify-between text-xs text-slate-400">Events received <Database size={15} className="text-emerald-300"/></div><div className="text-3xl font-semibold text-white">{data.total.toLocaleString()}</div><div className="mt-2 text-[10px] text-slate-600">Stored in this workspace</div></div>
+          <div className="surface rounded-2xl p-5"><div className="mb-3 flex items-center justify-between text-xs text-slate-400">Active sources <Activity size={15} className="text-emerald-300"/></div><div className="text-3xl font-semibold text-white">{data.health.active_sources.toLocaleString()}</div><div className="mt-2 text-[10px] text-slate-600">Connected and accepting events</div></div>
+          <div className="surface rounded-2xl p-5"><div className="mb-3 flex items-center justify-between text-xs text-slate-400">Rejected signatures <ShieldCheck size={15} className={data.health.invalid_signatures > 0 ? "text-amber-300" : "text-emerald-300"}/></div><div className={`text-3xl font-semibold ${data.health.invalid_signatures > 0 ? "text-amber-200" : "text-white"}`}>{data.health.invalid_signatures.toLocaleString()}</div><div className="mt-2 text-[10px] text-slate-600">{data.health.last_invalid_signature_at ? `Last: ${new Date(data.health.last_invalid_signature_at).toLocaleString()}` : "No invalid signatures recorded"}</div></div>
+          <div className="surface rounded-2xl p-5"><div className="mb-3 flex items-center justify-between text-xs text-slate-400">Duplicate deliveries <Clock3 size={15} className="text-sky-300"/></div><div className="text-3xl font-semibold text-white">{data.health.duplicate_deliveries.toLocaleString()}</div><div className="mt-2 text-[10px] text-slate-600">{data.health.last_duplicate_delivery_at ? `Last: ${new Date(data.health.last_duplicate_delivery_at).toLocaleString()}` : "No duplicate deliveries recorded"}</div></div>
         </div>
         <section className="surface overflow-hidden rounded-2xl">
           <div className="border-b border-white/[0.07] px-5 py-4"><h2 className="text-sm font-semibold text-slate-100">Recent events</h2><p className="mt-1 text-[10px] text-slate-500">Latest 100 records · newest first</p></div>
