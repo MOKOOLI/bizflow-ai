@@ -1,0 +1,29 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync } from "node:fs";
+
+const webhook = readFileSync(
+  new URL("../src/app/api/webhooks/commerce/[organizationId]/[connectionId]/route.ts", import.meta.url),
+  "utf8"
+);
+const migration = readFileSync(
+  new URL("../db/migrations/0015_customer_contact_suppression.sql", import.meta.url),
+  "utf8"
+);
+
+test("email recovery drafts require recorded consent, an address, and no active suppression", () => {
+  assert.match(webhook, /consent === "granted" && hasEmailAddress && !emailSuppressed/);
+  assert.match(webhook, /channel = 'email' AND lifted_at IS NULL/);
+  assert.match(webhook, /email_normalized FROM customers/);
+  assert.match(webhook, /emailEligible \? "approval_pending" : "consent_required"/);
+});
+
+test("contact suppression is tenant-scoped and channel-specific", () => {
+  assert.match(migration, /FOREIGN KEY \(customer_id, organization_id\)/);
+  assert.match(migration, /channel IN \('email', 'sms', 'whatsapp'\)/);
+  assert.match(migration, /WHERE lifted_at IS NULL/);
+  assert.match(migration, /ENABLE ROW LEVEL SECURITY/);
+  assert.match(migration, /FORCE ROW LEVEL SECURITY/);
+  assert.match(migration, /current_setting\('app.organization_id', true\)/);
+  assert.match(migration, /current_setting\('app.webhook', true\) = 'true'/);
+});
