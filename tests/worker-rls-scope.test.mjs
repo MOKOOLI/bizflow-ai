@@ -32,3 +32,25 @@ test("worker RLS grants only workflow definition and execution table policies", 
   assert.doesNotMatch(migration, /ON customers|ON store_connections|ON commerce_events|ON approval_requests|ON audit_logs/);
   assert.match(migration, /app\.organization_id/);
 });
+
+
+test("all worker routes fail closed unless their organization is explicitly allowlisted", () => {
+  const workerRoot = new URL("src/app/api/internal/worker/", root);
+  const routePaths = [
+    "[organizationId]/claim/route.ts",
+    "[organizationId]/[executionId]/heartbeat/route.ts",
+    "[organizationId]/[executionId]/complete/route.ts",
+    "[organizationId]/[executionId]/fail/route.ts",
+    "[organizationId]/[executionId]/dry-run/route.ts",
+    "[organizationId]/[executionId]/steps/initialize/route.ts",
+    "[organizationId]/[executionId]/steps/[stepId]/start/route.ts",
+    "[organizationId]/[executionId]/steps/[stepId]/complete/route.ts",
+    "[organizationId]/[executionId]/steps/[stepId]/fail/route.ts"
+  ];
+  for (const path of routePaths) {
+    const route = readFileSync(new URL(path, workerRoot), "utf8");
+    assert.match(route, /getWorkerOrganizationScopeStatus\(organizationId\)/, path);
+    assert.match(route, /status: 403/, path);
+    assert.match(route, /status: 503/, path);
+  }
+});
