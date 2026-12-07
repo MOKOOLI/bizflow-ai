@@ -35,18 +35,38 @@ export default async function OpportunitiesPage({ searchParams }: { searchParams
     const [summary, values, recoveredValues, rows] = await Promise.all([
       client.query<{ open: string; consent: string; pending: string; approved: string; recovered: string }>(
         `SELECT
-          count(*) FILTER (WHERE status = 'open')::text AS open,
-          count(*) FILTER (WHERE status = 'consent_required')::text AS consent,
-          count(*) FILTER (WHERE status = 'approval_pending')::text AS pending,
-          count(*) FILTER (WHERE status = 'approved_not_sent')::text AS approved,
-          count(*) FILTER (WHERE status = 'recovered')::text AS recovered
-         FROM revenue_opportunities`
+          count(*) FILTER (WHERE o.status = 'open')::text AS open,
+          count(*) FILTER (WHERE o.status = 'consent_required')::text AS consent,
+          count(*) FILTER (WHERE o.status = 'approval_pending')::text AS pending,
+          count(*) FILTER (WHERE o.status = 'approved_not_sent')::text AS approved,
+          count(*) FILTER (
+            WHERE o.status = 'recovered'
+              AND EXISTS (
+                SELECT 1 FROM commerce_orders co
+                WHERE co.id = o.recovered_order_id
+                  AND lower(co.order_status) IN ('processing', 'completed')
+              )
+          )::text AS recovered
+         FROM revenue_opportunities o`
       ),
       client.query<{ currency: string | null; amount: string }>(
         `SELECT currency, COALESCE(sum(estimated_value), 0)::text AS amount
          FROM revenue_opportunities
          WHERE status IN ('open', 'consent_required', 'approval_pending', 'approved_not_sent')
          GROUP BY currency ORDER BY currency NULLS LAST`
+      ),
+      client.query<{ currency: string | null; amount: string; orders: string }>(
+        `SELECT co.currency,
+                COALESCE(sum(co.total_amount), 0)::text AS amount,
+                count(DISTINCT co.id)::text AS orders
+         FROM revenue_opportunities o
+         JOIN commerce_orders co
+           ON co.id = o.recovered_order_id
+          AND co.organization_id = o.organization_id
+         WHERE o.status = 'recovered'
+           AND lower(co.order_status) IN ('processing', 'completed')
+         GROUP BY co.currency
+         ORDER BY co.currency NULLS LAST`
       ),
       client.query<OpportunityRow>(
         `SELECT o.id, o.status, o.currency, o.estimated_value, o.opened_at, o.expires_at,
@@ -66,7 +86,7 @@ export default async function OpportunitiesPage({ searchParams }: { searchParams
          ORDER BY o.opened_at DESC LIMIT 100`
       )
     ]);
-    return { summary: summary.rows[0], values: values.rows, opportunities: rows.rows };
+    return { summary: summary.rows[0], values: values.rows, recoveredValues: recoveredValues.rows, opportunities: rows.rows };
   });
 
   const s = data.summary;
@@ -85,12 +105,22 @@ export default async function OpportunitiesPage({ searchParams }: { searchParams
           <div className="surface rounded-2xl p-5"><div className="mb-3 flex items-center justify-between text-xs text-slate-400">Consent required <ShieldCheck size={15} className="text-amber-300"/></div><div className="text-3xl font-semibold text-white">{Number(s?.consent ?? 0).toLocaleString()}</div><div className="mt-2 text-[10px] text-slate-600">No marketing permission on record</div></div>
           <div className="surface rounded-2xl p-5"><div className="mb-3 flex items-center justify-between text-xs text-slate-400">Pending approvals <Clock3 size={15} className="text-sky-300"/></div><div className="text-3xl font-semibold text-white">{Number(s?.pending ?? 0).toLocaleString()}</div><div className="mt-2 text-[10px] text-slate-600">Requires an authorized operator</div></div>
           <div className="surface rounded-2xl p-5"><div className="mb-3 flex items-center justify-between text-xs text-slate-400">Approved, not sent <CheckCircle2 size={15} className="text-emerald-300"/></div><div className="text-3xl font-semibold text-white">{Number(s?.approved ?? 0).toLocaleString()}</div><div className="mt-2 text-[10px] text-slate-600">Waiting for messaging integration</div></div>
+          <div className="surface rounded-2xl p-5"><div className="mb-3 flex items-center justify-between text-xs text-slate-400">Paid recoveries <CheckCircle2 size={15} className="text-emerald-300"/></div><div className="text-3xl font-semibold text-white">{Number(s?.recovered ?? 0).toLocaleString()}</div><div className="mt-2 text-[10px] text-slate-600">Matched to currently paid orders</div></div>
         </div>
 
         <section className="surface mb-5 rounded-2xl p-5">
           <div className="mb-3 text-xs font-semibold text-slate-200">Potential checkout value</div>
           {data.values.length ? <div className="flex flex-wrap gap-x-8 gap-y-2">{data.values.map(v=><div key={v.currency ?? "unknown"}><div className="text-2xl font-semibold text-white">{Number(v.amount).toLocaleString(undefined,{maximumFractionDigits:2})} <span className="text-sm text-slate-400">{v.currency ?? "Unknown currency"}</span></div></div>)}</div> : <div className="text-sm text-slate-500">No estimated value has been recorded yet.</div>}
           <p className="mt-3 text-[10px] leading-5 text-slate-600">Potential value is not recovered revenue. A purchase is counted as recovered only after an order is matched within the configured 72-hour attribution window.</p>
+        </section>
+
+        <section className="surface mb-5 rounded-2xl p-5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div><div className="text-xs font-semibold text-slate-200">Attributed recovered revenue</div><p className="mt-1 text-[10px] text-slate-500">Order value from matched, currently paid commerce orders</p></div>
+            <span className="rounded-full border border-emerald-300/20 bg-emerald-300/[0.06] px-2.5 py-1 text-[9px] text-emerald-200">Verified order status</span>
+          </div>
+          {data.recoveredValues.length ? <div className="flex flex-wrap gap-x-8 gap-y-3">{data.recoveredValues.map(v=><div key={v.currency ?? "unknown"}><div className="text-2xl font-semibold text-white">{Number(v.amount).toLocaleString(undefined,{maximumFractionDigits:2})} <span className="text-sm text-slate-400">{v.currency ?? "Unknown currency"}</span></div><div className="mt-1 text-[10px] text-slate-500">{Number(v.orders).toLocaleString()} matched paid orders</div></div>)}</div> : <div className="text-sm text-slate-500">No currently paid orders have been attributed to an abandoned checkout.</div>}
+          <p className="mt-3 text-[10px] leading-5 text-slate-600">This is operational attribution based on a customer match within the configured window, not proof that the recovery message caused the purchase. Refunded, cancelled, pending, and on-hold orders are excluded from this live total.</p>
         </section>
 
         <section className="surface overflow-hidden rounded-2xl">
