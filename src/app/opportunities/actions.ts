@@ -25,6 +25,56 @@ async function decideApproval(formData: FormData, decision: "approved" | "reject
       throw new Error("Your workspace role cannot decide recovery approvals.");
     }
 
+    // Re-check contact eligibility at approval time, not only when the draft was created.
+    // Lock the customer first so approval and operator suppression serialize on the same row.
+    const candidate = await client.query<{ action_payload: { opportunity_id?: string } }>(
+      `SELECT action_payload FROM approval_requests
+       WHERE id = $1 AND organization_id = $2 AND status = 'pending'
+         AND action_type = 'review_recovery_draft'
+       LIMIT 1`,
+      [approvalId, account.primary_organization_id]
+    );
+    const candidateOpportunityId = candidate.rows[0]?.action_payload?.opportunity_id;
+    if (!candidateOpportunityId) throw new Error("This recovery approval is no longer available.");
+
+    const candidateOpportunity = await client.query<{ customer_id: string | null }>(
+      "SELECT customer_id FROM revenue_opportunities WHERE id = $1 AND organization_id = $2 LIMIT 1",
+      [candidateOpportunityId, account.primary_organization_id]
+    );
+    const candidateCustomerId = candidateOpportunity.rows[0]?.customer_id;
+    if (!candidateCustomerId) throw new Error("A customer identity is required before approving an email recovery draft.");
+
+    const contact = await client.query<{ marketing_consent: string; email_normalized: string | null }>(
+      `SELECT marketing_consent, email_normalized FROM customers
+       WHERE id = $1 AND organization_id = $2 FOR UPDATE`,
+      [candidateCustomerId, account.primary_organization_id]
+    );
+    if (!contact.rows[0] || contact.rows[0].marketing_consent !== "granted" || !contact.rows[0].email_normalized) {
+      throw new Error("Email recovery cannot be approved without recorded consent and a valid email address.");
+    }
+
+    const suppression = await client.query<{ suppressed: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1 FROM customer_contact_suppressions
+         WHERE organization_id = $1 AND customer_id = $2
+           AND channel = 'email' AND lifted_at IS NULL
+       ) AS suppressed`,
+      [account.primary_organization_id, candidateCustomerId]
+    );
+    if (suppression.rows[0]?.suppressed) {
+      throw new Error("Email recovery is blocked because this customer has opted out.");
+    }
+
+    // Re-read after acquiring the customer lock. A concurrent suppression may
+    // have changed the opportunity while this transaction was waiting.
+    const eligibleOpportunity = await client.query<{ status: string }>(
+      "SELECT status FROM revenue_opportunities WHERE id = $1 AND organization_id = $2 LIMIT 1",
+      [candidateOpportunityId, account.primary_organization_id]
+    );
+    if (eligibleOpportunity.rows[0]?.status !== "approval_pending") {
+      throw new Error("This recovery opportunity is no longer eligible for approval.");
+    }
+
     const approval = await client.query<{ workflow_execution_id: string; action_payload: { opportunity_id?: string } }>(
       `UPDATE approval_requests
        SET status = $1, decided_at = now(), decided_by = $2,
@@ -90,7 +140,7 @@ export async function suppressRecoveryEmail(formData: FormData) {
     }
 
     const customer = await client.query<{ id: string }>(
-      "SELECT id FROM customers WHERE id = $1 AND organization_id = $2 LIMIT 1",
+      "SELECT id FROM customers WHERE id = $1 AND organization_id = $2 LIMIT 1 FOR UPDATE",
       [customerId, account.primary_organization_id]
     );
     if (!customer.rows[0]) throw new Error("Customer not found in this workspace.");
