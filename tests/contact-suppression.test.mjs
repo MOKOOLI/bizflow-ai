@@ -44,6 +44,8 @@ test("workspace operators can suppress email and cancel outstanding recovery app
   assert.match(actions, /status IN \('pending', 'approved'\)/);
   assert.match(actions, /we\.status IN \('waiting_approval', 'succeeded'\)/);
   assert.match(actions, /draft_version = draft_version \+ 1/);
+  assert.match(actions, /UPDATE workflow_execution_steps step/);
+  assert.match(actions, /invalidated_by/);
   assert.match(actions, /\["owner", "admin", "operator"\]/);
   assert.match(opportunityPage, /Suppress email contact/);
   assert.match(opportunityPage, /email_suppressed/);
