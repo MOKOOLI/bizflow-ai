@@ -60,4 +60,6 @@ test("migration backfills only matching drafts and cancels unverifiable pending 
   assert.match(migration, /DRAFT_VERSION_UNVERIFIED/);
   assert.match(migration, /draft_message = NULL/);
   assert.match(migration, /draft_version = opportunity\.draft_version \+ 1/);
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.enforce_recovery_draft_version/);
+  assert.match(migration, /NEW\.draft_version <> OLD\.draft_version \+ 1/);
 });
