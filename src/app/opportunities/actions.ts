@@ -123,6 +123,38 @@ async function decideApproval(formData: FormData, decision: "approved" | "reject
     const row = approval.rows[0];
     if (!row) throw new Error("This approval is no longer pending.");
 
+    const approvalStepStatus = decision === "approved" ? "succeeded" : "cancelled";
+    const approvalStep = await client.query<{ id: string }>(
+      `UPDATE workflow_execution_steps
+       SET status = $1,
+           finished_at = now(),
+           result_snapshot = COALESCE(result_snapshot, '{}'::jsonb) || $4::jsonb,
+           error_code = $5,
+           error_message = $6,
+           updated_at = now()
+       WHERE organization_id = $2
+         AND workflow_execution_id = $3
+         AND step_key = 'request_human_approval'
+         AND status = 'waiting_approval'
+       RETURNING id`,
+      [
+        approvalStepStatus,
+        account.primary_organization_id,
+        row.workflow_execution_id,
+        JSON.stringify({
+          approval_id: approvalId,
+          decision,
+          draft_version: currentOpportunity.draft_version,
+          outbound_enabled: false
+        }),
+        decision === "approved" ? null : "HUMAN_REJECTED",
+        decision === "approved" ? null : "Recovery draft rejected by workspace operator."
+      ]
+    );
+    if (approvalStep.rowCount !== 1) {
+      throw new Error("The human-approval step is missing or no longer waiting for a decision.");
+    }
+
     const opportunityId = row.action_payload?.opportunity_id;
     if (opportunityId) {
       await client.query(
