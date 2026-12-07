@@ -288,7 +288,7 @@ BEGIN
  SELECT count(*) INTO n FROM workflow_execution_steps;
  IF n <> 0 THEN RAISE EXCEPTION 'webhook gained read access to worker step ledger'; END IF;
 END $webhook_step_scope$;
-DO $
+DO $webhook_scope_counts$
 DECLARE n integer;
 BEGIN
  SELECT count(*) INTO n FROM store_connections; IF n <> 1 THEN RAISE EXCEPTION 'webhook store scope failed: %',n; END IF;
@@ -298,15 +298,15 @@ BEGIN
  SELECT count(*) INTO n FROM revenue_opportunities; IF n <> 1 THEN RAISE EXCEPTION 'webhook opportunity scope failed: %',n; END IF;
  SELECT count(*) INTO n FROM approval_requests; IF n <> 1 THEN RAISE EXCEPTION 'webhook approval scope failed: %',n; END IF;
  SELECT count(*) INTO n FROM audit_logs; IF n <> 0 THEN RAISE EXCEPTION 'webhook can read audit logs'; END IF;
-END $$;
+END $webhook_scope_counts$;
 
 SELECT set_config('app.webhook','false',false);
 SELECT set_config('app.user_id','10000000-0000-4000-8000-000000000001',false);
-DO $$
+DO $member_scope_check$
 DECLARE n integer;
 BEGIN
  SELECT count(*) INTO n FROM customers; IF n <> 1 THEN RAISE EXCEPTION 'member customer tenant scope failed: %',n; END IF;
  SELECT count(*) INTO n FROM workflows; IF n <> 1 THEN RAISE EXCEPTION 'member workflow tenant scope failed: %',n; END IF;
  DELETE FROM workflow_execution_steps WHERE idempotency_key = 'webhook-step-scope-probe';
-END $;
+END $member_scope_check$;
 RESET ROLE;
