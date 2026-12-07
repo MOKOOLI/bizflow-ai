@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { withWorker } from "@/lib/db";
+import { getWorkerOrganizationScopeStatus } from "@/lib/worker-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,6 +35,14 @@ export async function POST(
   const { organizationId } = await context.params;
   if (!UUID_PATTERN.test(organizationId)) {
     return NextResponse.json({ error: "Invalid organization" }, { status: 400 });
+  }
+
+  const organizationScope = getWorkerOrganizationScopeStatus(organizationId);
+  if (organizationScope === "not_configured") {
+    return NextResponse.json({ error: "Worker organization scope is not configured" }, { status: 503 });
+  }
+  if (organizationScope !== "allowed") {
+    return NextResponse.json({ error: "Worker organization is outside the configured scope" }, { status: 403 });
   }
 
   try {
