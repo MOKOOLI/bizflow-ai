@@ -1,4 +1,5 @@
 import {
+  isSupportedWorkflowTrigger,
   isWorkflowDefinitionV1,
   type WorkflowDefinitionV1
 } from "./workflow-definition.ts";
@@ -162,7 +163,7 @@ export function buildWorkflowDryRunReport(input: WorkflowDryRunInput): WorkflowD
     valid: blockers.length === 0,
     execution_status: input.executionStatus,
     workflow_status: input.workflowStatus,
-    trigger_type: triggerValid ? input.triggerType : null,
+    trigger_type: triggerValid ? String(input.triggerType) : null,
     next_step: nextStep,
     decision,
     blockers,
