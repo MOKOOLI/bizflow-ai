@@ -1,0 +1,95 @@
+-- Run after all migrations in an ephemeral PostgreSQL database.
+CREATE ROLE bizflow_test_app NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+GRANT USAGE ON SCHEMA public TO bizflow_test_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO bizflow_test_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO bizflow_test_app;
+
+INSERT INTO app_users (id, auth_subject) VALUES
+('10000000-0000-4000-8000-000000000001','ci-a'),
+('10000000-0000-4000-8000-000000000002','ci-b');
+INSERT INTO organizations (id,name,slug) VALUES
+('20000000-0000-4000-8000-000000000001','Tenant A','ci-a'),
+('20000000-0000-4000-8000-000000000002','Tenant B','ci-b');
+INSERT INTO organization_memberships (id,organization_id,user_id,role) VALUES
+('30000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','owner'),
+('30000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002','owner');
+INSERT INTO store_connections (id,organization_id,provider,display_name,status) VALUES
+('40000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','woocommerce','Store A','active'),
+('40000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000002','woocommerce','Store B','active');
+INSERT INTO customers (id,organization_id,store_connection_id,email_normalized) VALUES
+('50000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001','a@example.test'),
+('50000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000002','40000000-0000-4000-8000-000000000002','b@example.test');
+INSERT INTO commerce_events (id,organization_id,store_connection_id,customer_id,provider_event_id,event_type,occurred_at) VALUES
+('60000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001','event-a','checkout.abandoned',now()),
+('60000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000002','40000000-0000-4000-8000-000000000002','50000000-0000-4000-8000-000000000002','event-b','checkout.abandoned',now());
+INSERT INTO workflows (id,organization_id,name,workflow_key,trigger_type,status,definition) VALUES
+('70000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','Recovery A','ci-a','commerce.checkout_abandoned','active','{"schema_version":1,"approval_required":true,"outbound_enabled":false,"attribution_window_hours":72,"steps":[{"key":"prepare_recovery_draft","type":"prepare_recovery_draft"},{"key":"request_human_approval","type":"request_human_approval"}]}'),
+('70000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000002','Recovery B','ci-b','commerce.checkout_abandoned','active','{"schema_version":1,"approval_required":true,"outbound_enabled":false,"attribution_window_hours":72,"steps":[{"key":"prepare_recovery_draft","type":"prepare_recovery_draft"},{"key":"request_human_approval","type":"request_human_approval"}]}');
+INSERT INTO workflow_executions (id,organization_id,workflow_id,customer_id,source_event_id,idempotency_key,status) VALUES
+('80000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000001','exec-a','running'),
+('80000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000002','70000000-0000-4000-8000-000000000002','50000000-0000-4000-8000-000000000002','60000000-0000-4000-8000-000000000002','exec-b','running');
+INSERT INTO workflow_execution_steps (id,organization_id,workflow_execution_id,step_key,step_type,idempotency_key,status) VALUES
+('a0000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','prepare_recovery_draft','prepare_recovery_draft','step-a','pending'),
+('a0000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000002','80000000-0000-4000-8000-000000000002','prepare_recovery_draft','prepare_recovery_draft','step-b','pending');
+
+
+INSERT INTO commerce_orders (id,organization_id,store_connection_id,customer_id,external_order_id,order_status,currency,total_amount) VALUES
+('61000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001','order-a','processing','EUR',10),
+('61000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000002','40000000-0000-4000-8000-000000000002','50000000-0000-4000-8000-000000000002','order-b','processing','EUR',20);
+INSERT INTO revenue_opportunities (id,organization_id,store_connection_id,customer_id,source_event_id,external_checkout_id,status) VALUES
+('b0000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000001','checkout-a','open');
+INSERT INTO approval_requests (id,organization_id,workflow_execution_id,action_type,action_payload) VALUES
+('c0000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','review_recovery_draft','{"opportunity_id":"b0000000-0000-4000-8000-000000000001"}');
+
+SET ROLE bizflow_test_app;
+SELECT set_config('app.organization_id','20000000-0000-4000-8000-000000000001',false);
+SELECT set_config('app.worker','true',false);
+DO $$
+DECLARE n integer;
+BEGIN
+ SELECT count(*) INTO n FROM workflows; IF n <> 1 THEN RAISE EXCEPTION 'worker workflow tenant leak: %',n; END IF;
+ SELECT count(*) INTO n FROM workflow_executions; IF n <> 1 THEN RAISE EXCEPTION 'worker execution tenant leak: %',n; END IF;
+ SELECT count(*) INTO n FROM workflow_execution_steps; IF n <> 1 THEN RAISE EXCEPTION 'worker step tenant leak: %',n; END IF;
+ SELECT count(*) INTO n FROM customers; IF n <> 0 THEN RAISE EXCEPTION 'worker can read customers'; END IF;
+ SELECT count(*) INTO n FROM store_connections; IF n <> 0 THEN RAISE EXCEPTION 'worker can read stores'; END IF;
+ SELECT count(*) INTO n FROM commerce_events; IF n <> 0 THEN RAISE EXCEPTION 'worker can read commerce events'; END IF;
+ SELECT count(*) INTO n FROM commerce_orders; IF n <> 0 THEN RAISE EXCEPTION 'worker can read commerce orders'; END IF;
+ SELECT count(*) INTO n FROM revenue_opportunities; IF n <> 0 THEN RAISE EXCEPTION 'worker can read revenue opportunities'; END IF;
+ SELECT count(*) INTO n FROM approval_requests; IF n <> 0 THEN RAISE EXCEPTION 'worker can read approval requests'; END IF;
+ SELECT count(*) INTO n FROM audit_logs; IF n <> 0 THEN RAISE EXCEPTION 'worker can read audit logs'; END IF;
+ BEGIN
+  INSERT INTO workflow_execution_steps (organization_id,workflow_execution_id,step_key,step_type,idempotency_key)
+  VALUES ('20000000-0000-4000-8000-000000000002','80000000-0000-4000-8000-000000000002','cross-tenant','prepare_recovery_draft','cross-tenant');
+  RAISE EXCEPTION 'cross-tenant worker insert unexpectedly succeeded';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+ BEGIN
+  INSERT INTO customers (organization_id,email_normalized) VALUES ('20000000-0000-4000-8000-000000000001','worker@example.test');
+  RAISE EXCEPTION 'worker customer insert unexpectedly succeeded';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+END $$;
+
+SELECT set_config('app.worker','false',false);
+SELECT set_config('app.webhook','true',false);
+DO $$
+DECLARE n integer;
+BEGIN
+ SELECT count(*) INTO n FROM store_connections; IF n <> 1 THEN RAISE EXCEPTION 'webhook store scope failed: %',n; END IF;
+ SELECT count(*) INTO n FROM customers; IF n <> 1 THEN RAISE EXCEPTION 'webhook customer scope failed: %',n; END IF;
+ SELECT count(*) INTO n FROM commerce_events; IF n <> 1 THEN RAISE EXCEPTION 'webhook event scope failed: %',n; END IF;
+ SELECT count(*) INTO n FROM commerce_orders; IF n <> 1 THEN RAISE EXCEPTION 'webhook order scope failed: %',n; END IF;
+ SELECT count(*) INTO n FROM revenue_opportunities; IF n <> 1 THEN RAISE EXCEPTION 'webhook opportunity scope failed: %',n; END IF;
+ SELECT count(*) INTO n FROM approval_requests; IF n <> 1 THEN RAISE EXCEPTION 'webhook approval scope failed: %',n; END IF;
+ SELECT count(*) INTO n FROM audit_logs; IF n <> 0 THEN RAISE EXCEPTION 'webhook can read audit logs'; END IF;
+END $$;
+
+SELECT set_config('app.webhook','false',false);
+SELECT set_config('app.user_id','10000000-0000-4000-8000-000000000001',false);
+DO $$
+DECLARE n integer;
+BEGIN
+ SELECT count(*) INTO n FROM customers; IF n <> 1 THEN RAISE EXCEPTION 'member customer tenant scope failed: %',n; END IF;
+ SELECT count(*) INTO n FROM workflows; IF n <> 1 THEN RAISE EXCEPTION 'member workflow tenant scope failed: %',n; END IF;
+END $$;
+RESET ROLE;
