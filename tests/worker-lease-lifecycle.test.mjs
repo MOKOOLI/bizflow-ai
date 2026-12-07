@@ -47,3 +47,20 @@ test("failure uses allowlisted codes, bounded exponential retry, and terminal at
   assert.match(fail, /lease_expires_at = NULL/);
   assert.doesNotMatch(fail, /body\.error_message/);
 });
+
+
+test("every execution-scoped worker endpoint enforces the process organization allowlist", () => {
+  const workerRoot = new URL("../src/app/api/internal/worker/", import.meta.url);
+  const routes = [
+    "[organizationId]/[executionId]/dry-run/route.ts",
+    "[organizationId]/[executionId]/steps/initialize/route.ts",
+    "[organizationId]/[executionId]/steps/[stepId]/start/route.ts",
+    "[organizationId]/[executionId]/steps/[stepId]/complete/route.ts",
+    "[organizationId]/[executionId]/steps/[stepId]/fail/route.ts"
+  ].map((path) => readFileSync(new URL(path, workerRoot), "utf8"));
+  for (const route of routes) {
+    assert.match(route, /getWorkerOrganizationScopeStatus\(organizationId\)/);
+    assert.match(route, /status: 403/);
+    assert.match(route, /status: 503/);
+  }
+});
