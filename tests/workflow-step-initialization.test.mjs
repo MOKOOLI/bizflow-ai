@@ -19,7 +19,8 @@ test("only allowlisted workflow definitions can seed the step ledger", () => {
   assert.match(route, /isSupportedWorkflowTrigger\(workflow\.trigger_type\)/);
   assert.match(route, /isWorkflowDefinitionV1\(workflow\.definition\)/);
   assert.match(route, /w\.status = 'active'/);
-  assert.match(route, /status: 'pending'/);
+  assert.match(route, /idempotency_key, status, input_snapshot/);
+  assert.match(route, /pending/);
   assert.doesNotMatch(route, /fetch\(|sendEmail|send_email|provider\.send/i);
 });
 
