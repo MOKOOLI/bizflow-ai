@@ -32,6 +32,15 @@ INSERT INTO workflow_execution_steps (id,organization_id,workflow_execution_id,s
 ('a0000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','prepare_recovery_draft','prepare_recovery_draft','step-a','pending'),
 ('a0000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000002','80000000-0000-4000-8000-000000000002','prepare_recovery_draft','prepare_recovery_draft','step-b','pending');
 
+
+INSERT INTO commerce_orders (id,organization_id,store_connection_id,customer_id,external_order_id,order_status,currency,total_amount) VALUES
+('61000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001','order-a','processing','EUR',10),
+('61000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000002','40000000-0000-4000-8000-000000000002','50000000-0000-4000-8000-000000000002','order-b','processing','EUR',20);
+INSERT INTO revenue_opportunities (id,organization_id,store_connection_id,customer_id,source_event_id,external_checkout_id,status) VALUES
+('b0000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000001','checkout-a','open');
+INSERT INTO approval_requests (id,organization_id,workflow_execution_id,action_type,action_payload) VALUES
+('c0000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','review_recovery_draft','{"opportunity_id":"b0000000-0000-4000-8000-000000000001"}');
+
 SET ROLE bizflow_test_app;
 SELECT set_config('app.organization_id','20000000-0000-4000-8000-000000000001',false);
 SELECT set_config('app.worker','true',false);
@@ -44,6 +53,9 @@ BEGIN
  SELECT count(*) INTO n FROM customers; IF n <> 0 THEN RAISE EXCEPTION 'worker can read customers'; END IF;
  SELECT count(*) INTO n FROM store_connections; IF n <> 0 THEN RAISE EXCEPTION 'worker can read stores'; END IF;
  SELECT count(*) INTO n FROM commerce_events; IF n <> 0 THEN RAISE EXCEPTION 'worker can read commerce events'; END IF;
+ SELECT count(*) INTO n FROM commerce_orders; IF n <> 0 THEN RAISE EXCEPTION 'worker can read commerce orders'; END IF;
+ SELECT count(*) INTO n FROM revenue_opportunities; IF n <> 0 THEN RAISE EXCEPTION 'worker can read revenue opportunities'; END IF;
+ SELECT count(*) INTO n FROM approval_requests; IF n <> 0 THEN RAISE EXCEPTION 'worker can read approval requests'; END IF;
  SELECT count(*) INTO n FROM audit_logs; IF n <> 0 THEN RAISE EXCEPTION 'worker can read audit logs'; END IF;
  BEGIN
   INSERT INTO workflow_execution_steps (organization_id,workflow_execution_id,step_key,step_type,idempotency_key)
@@ -66,6 +78,9 @@ BEGIN
  SELECT count(*) INTO n FROM store_connections; IF n <> 1 THEN RAISE EXCEPTION 'webhook store scope failed: %',n; END IF;
  SELECT count(*) INTO n FROM customers; IF n <> 1 THEN RAISE EXCEPTION 'webhook customer scope failed: %',n; END IF;
  SELECT count(*) INTO n FROM commerce_events; IF n <> 1 THEN RAISE EXCEPTION 'webhook event scope failed: %',n; END IF;
+ SELECT count(*) INTO n FROM commerce_orders; IF n <> 1 THEN RAISE EXCEPTION 'webhook order scope failed: %',n; END IF;
+ SELECT count(*) INTO n FROM revenue_opportunities; IF n <> 1 THEN RAISE EXCEPTION 'webhook opportunity scope failed: %',n; END IF;
+ SELECT count(*) INTO n FROM approval_requests; IF n <> 1 THEN RAISE EXCEPTION 'webhook approval scope failed: %',n; END IF;
  SELECT count(*) INTO n FROM audit_logs; IF n <> 0 THEN RAISE EXCEPTION 'webhook can read audit logs'; END IF;
 END $$;
 
