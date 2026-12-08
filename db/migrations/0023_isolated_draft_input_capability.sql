@@ -42,6 +42,12 @@ BEGIN
 END
 $role_check$;
 
+-- Keep the dedicated LOGIN role isolated from future tables created by the
+-- application/migration owner. Without this, a prior ALTER DEFAULT PRIVILEGES
+-- grant can silently give the capability login SELECT on newly created tables.
+ALTER DEFAULT PRIVILEGES FOR ROLE bizflow_owner IN SCHEMA public
+  REVOKE SELECT ON TABLES FROM bizflow_draft_input;
+
 -- The private scope data and its SECURITY DEFINER helper are owned by a
 -- dedicated NOLOGIN role, not by the application or migration login.
 CREATE SCHEMA IF NOT EXISTS worker_private AUTHORIZATION bizflow_draft_input_owner;
