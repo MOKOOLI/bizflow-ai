@@ -142,7 +142,12 @@ VALUES
    'step-a-approval', 'running', 1,
    'd0000000-0000-4000-8000-000000000001', now() - interval '10 minutes');
 
-SET ROLE bizflow_test_app;
+-- The dedicated login can read only the operator-mapped tenant and only
+-- the specific non-contact columns needed by the projection.
+INSERT INTO worker_private.draft_input_role_scopes (login_role, organization_id)
+VALUES ('bizflow_draft_input', '20000000-0000-4000-8000-000000000001');
+
+SET SESSION AUTHORIZATION bizflow_draft_input;
 SELECT set_config('app.organization_id','20000000-0000-4000-8000-000000000001',false);
 SELECT set_config('app.worker','true',false);
 DO $draft_input$
@@ -168,28 +173,38 @@ BEGIN
     RAISE EXCEPTION 'draft input projection exposed customer contact PII';
   END IF;
 
-  -- The function must restore the temporary SELECT capability before returning.
   SELECT count(*) INTO n FROM customers;
-  IF n <> 0 THEN RAISE EXCEPTION 'draft-input SELECT capability leaked beyond function scope'; END IF;
+  IF n <> 1 THEN RAISE EXCEPTION 'draft-input role tenant scope failed: %', n; END IF;
 
-  SELECT count(*) INTO n
-  FROM public.get_worker_recovery_draft_input(
+  BEGIN
+    PERFORM email_normalized FROM customers;
+    RAISE EXCEPTION 'draft-input role unexpectedly read customer email';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  SELECT count(*) INTO n FROM public.get_worker_recovery_draft_input(
     '20000000-0000-4000-8000-000000000001',
     '80000000-0000-4000-8000-000000000003',
     'd0000000-0000-4000-8000-000000000099'
   );
   IF n <> 0 THEN RAISE EXCEPTION 'stale lease unexpectedly returned draft input'; END IF;
 
-  BEGIN
-    PERFORM * FROM public.get_worker_recovery_draft_input(
-      '20000000-0000-4000-8000-000000000002',
-      '80000000-0000-4000-8000-000000000002',
-      'd0000000-0000-4000-8000-000000000002'
-    );
-    RAISE EXCEPTION 'cross-tenant draft input unexpectedly succeeded';
-  EXCEPTION WHEN insufficient_privilege THEN NULL;
-  END;
+  SELECT count(*) INTO n FROM public.get_worker_recovery_draft_input(
+    '20000000-0000-4000-8000-000000000002',
+    '80000000-0000-4000-8000-000000000002',
+    'd0000000-0000-4000-8000-000000000002'
+  );
+  IF n <> 0 THEN RAISE EXCEPTION 'cross-tenant draft input unexpectedly returned rows'; END IF;
+
+  SELECT count(*) INTO n FROM customers
+  WHERE organization_id = '20000000-0000-4000-8000-000000000002';
+  IF n <> 0 THEN RAISE EXCEPTION 'draft-input role read an unmapped tenant'; END IF;
 END $draft_input$;
+RESET SESSION AUTHORIZATION;
+
+SET ROLE bizflow_test_app;
+SELECT set_config('app.organization_id','20000000-0000-4000-8000-000000000001',false);
+SELECT set_config('app.worker','true',false);
 DO $crash_recovery$
 DECLARE n integer;
 BEGIN
