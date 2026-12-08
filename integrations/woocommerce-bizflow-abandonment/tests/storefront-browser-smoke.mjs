@@ -24,16 +24,17 @@ async function main() {
       throw new Error(`Product page returned HTTP ${response?.status() ?? "no response"}.`);
     }
 
-    // WooCommerce's canonical product-title class is more stable across themes
-    // than an accessible-heading role/name, which can vary with theme markup.
-    const title = page.locator(".product_title").first();
+    // Classic WooCommerce templates use .product_title; block themes can render
+    // the product title as a normal H1 instead. Target the visible H1 by text.
+    const title = page.locator("h1").filter({ hasText: "BizFlow Runtime HTTP Fixture" }).first();
     try {
       await title.waitFor({ state: "visible", timeout: 15000 });
     } catch {
       const diagnostics = await page.evaluate(() => ({
         url: location.href,
         documentTitle: document.title,
-        productTitle: document.querySelector(".product_title")?.textContent?.trim() || null,
+        productTitle: document.querySelector("h1")?.textContent?.trim() || null,
+        headings: [...document.querySelectorAll("h1")].map((node) => node.textContent?.trim()),
         bodyText: document.body.innerText.slice(0, 600),
       }));
       throw new Error(`WooCommerce product title was not visible: ${JSON.stringify(diagnostics)}`);
