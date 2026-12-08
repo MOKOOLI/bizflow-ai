@@ -205,6 +205,7 @@ RESET SESSION AUTHORIZATION;
 SET ROLE bizflow_test_app;
 SELECT set_config('app.organization_id','20000000-0000-4000-8000-000000000001',false);
 SELECT set_config('app.worker','true',false);
+SELECT set_config('app.worker_draft_input','true',false);
 DO $crash_recovery$
 DECLARE n integer;
 BEGIN
