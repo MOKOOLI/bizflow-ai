@@ -1,4 +1,5 @@
 name: WooCommerce WordPress integration
+# Runtime coverage includes real cart/session capture and signed webhook delivery.
 
 on:
   pull_request:
