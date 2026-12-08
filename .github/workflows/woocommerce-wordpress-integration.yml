@@ -81,9 +81,9 @@ jobs:
       - name: Exercise WooCommerce storefront in Chromium
         run: |
           set -o pipefail
-          PRODUCT_ID=$(npx --yes @wordpress/env run cli wp post list --post_type=product --name=bizflow-runtime-http-fixture --field=ID --format=ids)
-          if [ -z "$PRODUCT_ID" ]; then echo "Fixture product ID was not created." | tee -a runtime-test.log; exit 1; fi
-          WP_ENV_TESTS_URL=http://localhost:8888 BIZFLOW_FIXTURE_PRODUCT_ID="$PRODUCT_ID" BIZFLOW_FIXTURE_PRODUCT_URL="http://localhost:8888/?p=$PRODUCT_ID" node integrations/woocommerce-bizflow-abandonment/tests/storefront-browser-smoke.mjs 2>&1 | tee -a runtime-test.log
+          PRODUCT_ID=$(npx --yes @wordpress/env run cli wp post list --post_type=product --name=bizflow-runtime-browser-fixture --field=ID --format=ids)
+          if [ -z "$PRODUCT_ID" ]; then echo "Browser fixture product ID was not created." | tee -a runtime-test.log; exit 1; fi
+          WP_ENV_TESTS_URL=http://localhost:8888 BIZFLOW_FIXTURE_PRODUCT_ID="$PRODUCT_ID" BIZFLOW_FIXTURE_PRODUCT_TITLE="BizFlow Runtime Browser Fixture" BIZFLOW_FIXTURE_PRODUCT_URL="http://localhost:8888/?p=$PRODUCT_ID" node integrations/woocommerce-bizflow-abandonment/tests/storefront-browser-smoke.mjs 2>&1 | tee -a runtime-test.log
 
       - name: Verify and clean storefront HTTP fixture
         if: always()
