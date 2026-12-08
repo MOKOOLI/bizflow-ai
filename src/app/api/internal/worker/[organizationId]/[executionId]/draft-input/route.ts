@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { withWorker } from "@/lib/db";
+import { isDraftInputCapabilityConfigured, withDraftInputCapability } from "@/lib/db";
 import {
   getWorkerAuthorizationStatus,
   getWorkerOrganizationScopeStatus,
@@ -45,6 +45,10 @@ export async function POST(
     return NextResponse.json({ error: "Worker organization is outside the configured scope" }, { status: 403 });
   }
 
+  if (!isDraftInputCapabilityConfigured()) {
+    return NextResponse.json({ error: "Draft-input database capability is not configured" }, { status: 503 });
+  }
+
   let body: { lease_token?: unknown };
   try {
     body = await request.json();
@@ -57,7 +61,7 @@ export async function POST(
   }
 
   try {
-    const rows = await withWorker(organizationId, async (client) => {
+    const rows = await withDraftInputCapability(organizationId, async (client) => {
       const result = await client.query<DraftInputRow>(
         `SELECT eligible, blockers, opportunity_id, store_name, currency,
                 estimated_value, checkout_abandoned_at, expires_at
