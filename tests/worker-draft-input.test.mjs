@@ -45,7 +45,8 @@ test("database projection remains lease-fenced and PII-minimized", () => {
   assert.match(migration, /execution\.lease_token = p_lease_token/);
   assert.match(migration, /execution\.lease_expires_at > now\(\)/);
   assert.match(migration, /step\.lease_token = p_lease_token/);
-  assert.match(migration, /cust\.marketing_consent = 'granted'/);
+  assert.match(migration, /cust\.marketing_consent IS NOT DISTINCT FROM 'granted'/);
+  assert.match(migration, /cust\.marketing_consent IS DISTINCT FROM 'granted'/);
   assert.match(migration, /customer_contact_suppressions/);
   assert.match(migration, /REVOKE ALL ON FUNCTION .* FROM PUBLIC/);
   assert.doesNotMatch(migration, /email_normalized|phone_e164|full_name/);
