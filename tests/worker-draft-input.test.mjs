@@ -68,6 +68,7 @@ test("draft-input database capability is separately authenticated and database-t
   assert.ok(isolation.includes("SET search_path = pg_catalog, worker_private"));
   assert.ok(isolation.includes("GRANT EXECUTE ON FUNCTION worker_private.worker_draft_input_scope_allows(uuid) TO bizflow_draft_input_owner"));
   assert.ok(isolation.includes("FOR SELECT TO bizflow_draft_input_owner USING"));
+  assert.ok(isolation.includes("AS RESTRICTIVE FOR SELECT TO bizflow_draft_input_owner USING"));
   assert.ok(isolation.includes("GRANT SELECT (id, organization_id, marketing_consent)"));
   assert.ok(isolation.includes("OWNER TO bizflow_draft_input_owner"));
   assert.ok(isolation.includes("GRANT EXECUTE ON FUNCTION public.get_worker_recovery_draft_input"));
