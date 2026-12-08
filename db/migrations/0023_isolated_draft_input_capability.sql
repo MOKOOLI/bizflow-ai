@@ -145,6 +145,3 @@ GRANT SELECT (organization_id, customer_id, lifted_at)
 
 GRANT EXECUTE ON FUNCTION public.get_worker_recovery_draft_input(uuid, uuid, uuid)
   TO bizflow_draft_input;
-
-COMMENT ON TABLE worker_private.draft_input_role_scopes IS
-  'Operator-managed database-side allowlist for dedicated draft-input login roles; not readable or writable by capability logins.';
