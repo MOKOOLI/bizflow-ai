@@ -33,6 +33,18 @@ INSERT INTO workflow_execution_steps (id,organization_id,workflow_execution_id,s
 ('a0000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','prepare_recovery_draft','prepare_recovery_draft','step-a','pending'),
 ('a0000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000002','80000000-0000-4000-8000-000000000002','prepare_recovery_draft','prepare_recovery_draft','step-b','pending');
 
+-- Give Tenant B a fully valid running lease so the capability test proves
+-- the database allowlist, rather than an unrelated stale/pending condition,
+-- is what prevents a cross-tenant projection.
+UPDATE workflow_executions
+SET lease_token = 'd0000000-0000-4000-8000-000000000002',
+    lease_expires_at = now() + interval '5 minutes'
+WHERE id = '80000000-0000-4000-8000-000000000002';
+UPDATE workflow_execution_steps
+SET status = 'running', attempt_count = 1,
+    lease_token = 'd0000000-0000-4000-8000-000000000002'
+WHERE id = 'a0000000-0000-4000-8000-000000000002';
+
 
 INSERT INTO commerce_orders (id,organization_id,store_connection_id,customer_id,external_order_id,order_status,currency,total_amount) VALUES
 ('61000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001','order-a','processing','EUR',10),
@@ -214,6 +226,17 @@ BEGIN
     'd0000000-0000-4000-8000-000000000002'
   );
   IF n <> 0 THEN RAISE EXCEPTION 'database-side tenant allowlist was bypassed'; END IF;
+
+  -- Tenant B has a live execution lease and a running step with the exact
+  -- token. It must still be invisible because this login is allowlisted only
+  -- for Tenant A. This specifically guards against permissive-policy OR bypass.
+  SELECT count(*) INTO n FROM public.get_worker_recovery_draft_input(
+    '20000000-0000-4000-8000-000000000002',
+    '80000000-0000-4000-8000-000000000002',
+    'd0000000-0000-4000-8000-000000000002'
+  );
+  IF n <> 0 THEN RAISE EXCEPTION 'live cross-tenant lease bypassed restrictive RLS fence'; END IF;
+
   PERFORM set_config('app.organization_id',
     '20000000-0000-4000-8000-000000000001', false);
 END $draft_input$;
