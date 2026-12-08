@@ -142,7 +142,12 @@ VALUES
    'step-a-approval', 'running', 1,
    'd0000000-0000-4000-8000-000000000001', now() - interval '10 minutes');
 
-SET ROLE bizflow_test_app;
+-- The dedicated login can read only the operator-mapped tenant and only
+-- the specific non-contact columns needed by the projection.
+INSERT INTO worker_private.draft_input_role_scopes (login_role, organization_id)
+VALUES ('bizflow_draft_input', '20000000-0000-4000-8000-000000000001');
+
+SET SESSION AUTHORIZATION bizflow_draft_input;
 SELECT set_config('app.organization_id','20000000-0000-4000-8000-000000000001',false);
 SELECT set_config('app.worker','true',false);
 DO $draft_input$
@@ -168,12 +173,25 @@ BEGIN
     RAISE EXCEPTION 'draft input projection exposed customer contact PII';
   END IF;
 
-  -- The function must restore the temporary SELECT capability before returning.
-  SELECT count(*) INTO n FROM customers;
-  IF n <> 0 THEN RAISE EXCEPTION 'draft-input SELECT capability leaked beyond function scope'; END IF;
+  BEGIN
+    PERFORM 1 FROM customers;
+    RAISE EXCEPTION 'draft-input login unexpectedly queried customer rows directly';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
 
-  SELECT count(*) INTO n
-  FROM public.get_worker_recovery_draft_input(
+  BEGIN
+    PERFORM 1 FROM worker_private.draft_input_role_scopes;
+    RAISE EXCEPTION 'draft-input login unexpectedly read its private scope registry';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  BEGIN
+    PERFORM email_normalized FROM customers;
+    RAISE EXCEPTION 'draft-input role unexpectedly read customer email';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  SELECT count(*) INTO n FROM public.get_worker_recovery_draft_input(
     '20000000-0000-4000-8000-000000000001',
     '80000000-0000-4000-8000-000000000003',
     'd0000000-0000-4000-8000-000000000099'
@@ -190,6 +208,12 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 END $draft_input$;
+RESET SESSION AUTHORIZATION;
+
+SET ROLE bizflow_test_app;
+SELECT set_config('app.organization_id','20000000-0000-4000-8000-000000000001',false);
+SELECT set_config('app.worker','true',false);
+SELECT set_config('app.worker_draft_input','true',false);
 DO $crash_recovery$
 DECLARE n integer;
 BEGIN
