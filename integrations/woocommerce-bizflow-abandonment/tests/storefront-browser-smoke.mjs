@@ -46,6 +46,22 @@ async function main() {
       throw new Error(`Unexpected WooCommerce product title: ${renderedTitle}`);
     }
 
+    // Assert a clean baseline. A stale WooCommerce session can otherwise make
+    // the fixture appear in the cart before the shopper clicks the button.
+    const cartUrl = new URL("/cart/", base).toString();
+    await page.goto(cartUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
+    const existingFixtureRow = page.locator(".woocommerce-cart-form .cart_item").filter({ hasText: productTitle }).first();
+    if (await existingFixtureRow.count()) {
+      const removeLink = existingFixtureRow.locator("a.remove").first();
+      await removeLink.click();
+      await page.waitForLoadState("domcontentloaded").catch(() => {});
+    }
+    const baselineCartText = (await page.locator("body").innerText()).toLowerCase();
+    if (baselineCartText.includes(productTitle.toLowerCase())) {
+      throw new Error("Browser fixture was already in the shopper cart before the native Add to cart click.");
+    }
+
+    await page.goto(productUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
     const addButton = page.locator("form.cart button.single_add_to_cart_button").first();
     await addButton.waitFor({ state: "visible", timeout: 15000 });
 
@@ -96,7 +112,6 @@ async function main() {
       }
     }
 
-    const cartUrl = new URL("/cart/", base).toString();
     const cartResponse = await page.goto(cartUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
     if (!cartResponse?.ok()) {
       throw new Error(`WooCommerce cart page returned HTTP ${cartResponse?.status() ?? "no response"}.`);
