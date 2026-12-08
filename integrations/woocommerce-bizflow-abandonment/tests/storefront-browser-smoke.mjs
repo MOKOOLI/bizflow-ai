@@ -51,23 +51,19 @@ async function main() {
 
     // Match WooCommerce's supported add-to-cart transports, including themes
     // that submit the native product form to its canonical URL.
-    const formAction = await addButton.evaluate((button) => button.closest("form")?.action);
-    const formUrl = new URL(formAction || productUrl, base);
     const addRequestPromise = page.waitForRequest((request) => {
       const url = new URL(request.url());
       const body = new URLSearchParams(request.postData() || "");
       return url.searchParams.get("wc-ajax") === "add_to_cart" ||
         url.searchParams.get("add-to-cart") === productId ||
         body.get("add-to-cart") === productId ||
-        body.get("product_id") === productId ||
-        (request.method() === "POST" &&
-          url.origin === formUrl.origin &&
-          url.pathname === formUrl.pathname);
+        body.get("product_id") === productId;
     }, { timeout: 15000 }).catch(() => null);
 
     await addButton.click();
     const addRequest = await addRequestPromise;
     const addResponse = addRequest ? await addRequest.response() : null;
+    if (addResponse) await addResponse.finished();
     if (!addResponse) {
       const diagnostics = await page.evaluate(() => ({
         url: location.href,
@@ -81,6 +77,17 @@ async function main() {
     if (!addResponse.ok()) {
       throw new Error(`WooCommerce add-to-cart request returned HTTP ${addResponse.status()} at ${addResponse.url()}.`);
     }
+
+    const requestDiagnostics = {
+      method: addRequest.method(),
+      url: addRequest.url(),
+      postData: addRequest.postData(),
+      status: addResponse.status(),
+      responseUrl: addResponse.url(),
+      responseBody: (await addResponse.text()).slice(0, 1200),
+      pageUrlAfterAdd: page.url(),
+      cookiesAfterAdd: (await context.cookies(base)).map(({ name, value }) => ({ name, value: value.slice(0, 24) })),
+    };
 
     if (addResponse.url().includes("wc-ajax=add_to_cart")) {
       const payload = await addResponse.json();
@@ -98,6 +105,7 @@ async function main() {
     const cartText = (await page.locator("body").innerText()).toLowerCase();
     if (!cartText.includes("bizflow runtime browser fixture")) {
       throw new Error(`WooCommerce received the add request but the shopper cart did not show the fixture: ${JSON.stringify({
+        requestDiagnostics,
         addRequestUrl: addResponse.url(),
         cartUrl: page.url(),
         cartText: cartText.slice(0, 900),
