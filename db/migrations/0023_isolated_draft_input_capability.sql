@@ -152,6 +152,12 @@ GRANT SELECT (id, organization_id, display_name)
   ON public.store_connections TO bizflow_draft_input_owner;
 GRANT SELECT (organization_id, customer_id, lifted_at)
   ON public.customer_contact_suppressions TO bizflow_draft_input_owner;
+-- Existing permissive tenant policies reference membership rows. The capability
+-- owner needs these two columns so PostgreSQL can evaluate those policies;
+-- the membership table's own RLS still applies, and no role can read user data
+-- outside the transaction's authorized context.
+GRANT SELECT (organization_id, user_id)
+  ON public.organization_memberships TO bizflow_draft_input_owner;
 
 -- Execute the projection as the NOLOGIN, column-limited owner. RLS policies
 -- still run, and the scope helper checks the immutable session_user login.
