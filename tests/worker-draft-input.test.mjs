@@ -66,9 +66,12 @@ test("draft-input database capability is separately authenticated and database-t
   assert.match(isolation, /worker_private\.draft_input_role_scopes/);
   assert.match(isolation, /SECURITY DEFINER/);
   assert.match(isolation, /SET search_path = pg_catalog, worker_private/);
-  assert.match(isolation, /GRANT EXECUTE ON FUNCTION worker_private\\.worker_draft_input_scope_allows\(uuid\) TO bizflow_draft_input/);
-  assert.match(isolation, /FOR SELECT TO bizflow_draft_input USING/);
-  assert.match(isolation, /GRANT SELECT \(id, organization_id, marketing_consent\)/);
+  assert.match(isolation, /GRANT EXECUTE ON FUNCTION worker_private\\.worker_draft_input_scope_allows\\(uuid\\) TO bizflow_draft_input_owner/);
+  assert.match(isolation, /FOR SELECT TO bizflow_draft_input_owner USING/);
+  assert.match(isolation, /GRANT SELECT \(id, organization_id, marketing_consent\)[\\s\\S]*TO bizflow_draft_input_owner/);
+  assert.match(isolation, /SECURITY DEFINER/);
+  assert.match(isolation, /OWNER TO bizflow_draft_input_owner/);
+  assert.match(isolation, /GRANT EXECUTE ON FUNCTION public\\.get_worker_recovery_draft_input/);
   assert.match(isolation, /REVOKE ALL ON[\s\S]*FROM bizflow_draft_input/);
   assert.match(isolation, /DROP POLICY IF EXISTS worker_draft_input_read/);
   assert.doesNotMatch(isolation, /GRANT SELECT ON ALL TABLES/i);
