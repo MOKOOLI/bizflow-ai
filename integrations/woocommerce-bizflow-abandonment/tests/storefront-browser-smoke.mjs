@@ -1,0 +1,59 @@
+#!/usr/bin/env node
+/**
+ * Browser-driven WooCommerce storefront smoke test.
+ * Uses a disposable product in the isolated wp-env environment.
+ */
+import { chromium } from "playwright";
+
+const base = (process.env.WP_ENV_TESTS_URL || "http://localhost:8888").replace(/\/$/, "");
+const productId = process.env.BIZFLOW_FIXTURE_PRODUCT_ID;
+const productUrl = process.env.BIZFLOW_FIXTURE_PRODUCT_URL;
+
+async function main() {
+  if (!/^\d+$/.test(productId || "") || !productUrl) {
+    throw new Error("Fixture product ID and URL must be supplied by the isolated WordPress setup.");
+  }
+
+  const browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
+  const context = await browser.newContext();
+  const page = await context.newPage();
+
+  try {
+    const response = await page.goto(productUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
+    if (!response?.ok()) {
+      throw new Error(`Product page returned HTTP ${response?.status() ?? "no response"}.`);
+    }
+
+    const title = page.getByRole("heading", { name: "BizFlow Runtime HTTP Fixture" }).first();
+    await title.waitFor({ state: "visible", timeout: 15000 });
+    const addButton = page.locator("form.cart button.single_add_to_cart_button").first();
+    await addButton.waitFor({ state: "visible", timeout: 15000 });
+    await addButton.click();
+
+    const notice = page.locator(".woocommerce-message").first();
+    await notice.waitFor({ state: "visible", timeout: 20000 });
+    const noticeText = (await notice.innerText()).toLowerCase();
+    if (!noticeText.includes("added")) {
+      throw new Error(`Unexpected add-to-cart notice: ${noticeText}`);
+    }
+
+    const cookies = await context.cookies(base);
+    const sessionCookie = cookies.find((cookie) => cookie.name.startsWith("wp_woocommerce_session_"));
+    if (!sessionCookie?.value) {
+      throw new Error("Browser did not receive a WooCommerce customer session cookie.");
+    }
+
+    console.log("PASS: Chromium rendered the disposable WooCommerce product page.");
+    console.log("PASS: A shopper clicked the native single-product Add to cart control.");
+    console.log("PASS: WooCommerce rendered its add-to-cart confirmation.");
+    console.log("PASS: Browser received a WooCommerce customer session cookie.");
+  } finally {
+    await context.close();
+    await browser.close();
+  }
+}
+
+main().catch((error) => {
+  console.error(`FAIL: ${error instanceof Error ? error.message : "browser storefront test failed"}`);
+  process.exitCode = 1;
+});
