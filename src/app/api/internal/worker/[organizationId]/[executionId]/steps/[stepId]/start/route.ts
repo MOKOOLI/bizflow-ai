@@ -71,6 +71,9 @@ export async function POST(
       if (selected.rowCount !== 1) return { reason: "missing" as const };
 
       const step = selected.rows[0];
+      // Human approval is a control-plane decision, never a worker-executable step.
+      // Only the authenticated approval action may move waiting_approval to a terminal state.
+      if (step.step_key === "request_human_approval") return { reason: "human_gate" as const };
       if (step.attempt_count >= step.max_attempts) return { reason: "exhausted" as const };
       if (!["pending", "failed", "running"].includes(step.status)) {
         return { reason: "transition" as const };
