@@ -115,6 +115,28 @@ export async function withWorker<T>(
 ): Promise<T> {
   const client = await getPool().connect();
   try {
+    const identity = await client.query<{
+      session_user: string;
+      rolcanlogin: boolean;
+      rolsuper: boolean;
+      rolcreatedb: boolean;
+      rolcreaterole: boolean;
+      rolinherit: boolean;
+      rolbypassrls: boolean;
+      has_memberships: boolean;
+    }>(
+      "SELECT session_user, role.rolcanlogin, role.rolsuper, role.rolcreatedb, " +
+      "role.rolcreaterole, role.rolinherit, role.rolbypassrls, " +
+      "EXISTS (SELECT 1 FROM pg_auth_members membership WHERE membership.member = role.oid) AS has_memberships " +
+      "FROM pg_roles role WHERE role.rolname = session_user"
+    );
+    const role = identity.rows[0];
+    if (identity.rowCount !== 1 || role.session_user !== "bizflow_draft_input" ||
+        !role.rolcanlogin || role.rolsuper || role.rolcreatedb || role.rolcreaterole ||
+        role.rolinherit || role.rolbypassrls || role.has_memberships) {
+      throw new Error("Draft-input database connection is not using the isolated least-privilege role");
+    }
+
     await client.query("BEGIN");
     await client.query("SELECT set_config('app.organization_id', $1, true)", [organizationId]);
     await client.query("SELECT set_config('app.worker', 'true', true)");
