@@ -37,6 +37,8 @@ jobs:
           php-version: '8.3'
       - name: Validate WooCommerce adapter PHP syntax
         run: php -l integrations/woocommerce-bizflow-abandonment/bizflow-woocommerce-abandonment.php
+      - name: WooCommerce plugin settings contract tests
+        run: php tests/woocommerce-plugin-settings.test.php
       - name: Setup PostgreSQL client
         run: |
           sudo apt-get update
