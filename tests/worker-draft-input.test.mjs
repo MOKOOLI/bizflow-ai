@@ -75,4 +75,6 @@ test("draft-input database capability is separately authenticated and database-t
   assert.ok(isolation.includes("FROM bizflow_draft_input, bizflow_draft_input_owner"));
   assert.ok(isolation.includes("DROP POLICY IF EXISTS worker_draft_input_read"));
   assert.doesNotMatch(isolation, /GRANT SELECT ON ALL TABLES/i);
+  assert.ok(db.includes("FROM pg_auth_members m WHERE m.member = r.oid"));
+  assert.ok(db.includes("role.has_role_memberships"));
 });
