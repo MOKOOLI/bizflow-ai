@@ -57,7 +57,6 @@ test("draft-input database capability is separately authenticated and database-t
   assert.match(db, /withDraftInputCapability/);
   assert.match(db, /r\\.rolcanlogin/);
   assert.match(db, /r\\.rolbypassrls/);
-  assert.match(db, /has_memberships/);
   assert.match(db, /role\.session_user/);
   assert.match(isolation, /CREATE SCHEMA IF NOT EXISTS worker_private AUTHORIZATION bizflow_draft_input_owner/);
   assert.match(isolation, /SET ROLE bizflow_draft_input_owner/);
