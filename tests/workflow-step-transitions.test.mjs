@@ -32,7 +32,7 @@ test("step start is fenced, bounded, and respects the approval prerequisite", ()
   assert.match(start, /reason: "human_gate"/);
   assert.match(start, /step\.step_key !== "prepare_recovery_draft"/);
   assert.match(start, /reason: "unsupported_step"/);
-  assert.match(start, /Only the authenticated approval action/);
+  assert.match(start, /Human approval and unknown\/future step types stay outside the worker plane/);
   assert.match(start, /status = 'succeeded'/);
   assert.match(start, /FOR UPDATE/);
 });
