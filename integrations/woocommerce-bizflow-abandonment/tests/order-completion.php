@@ -16,7 +16,7 @@ function bizflow_order_assert($condition, $message) {
     if (!$condition) {
         throw new RuntimeException('FAIL: ' . $message);
     }
-    echo "PASS: {$message}\\n";
+    echo "PASS: {$message}\n";
 }
 
 try {
@@ -36,7 +36,7 @@ try {
     $session_hash = hash_hmac('sha256', (string) $session_id, wp_salt('auth'));
 
     $order = wc_create_order();
-    if (is_wp_error($order) || !$order instanceof WC_Order) {
+    if (is_wp_error($order) || !($order instanceof WC_Order)) {
         throw new RuntimeException('Could not create a WooCommerce order fixture.');
     }
     $order->set_billing_email('runtime-order@example.test');
@@ -87,4 +87,4 @@ try {
     }
 }
 
-echo "WooCommerce order-completion integration passed.\\n";
+echo "WooCommerce order-completion integration passed.\n";
