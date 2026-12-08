@@ -32,6 +32,9 @@ bizflow_runtime_assert(has_action('woocommerce_store_api_checkout_order_processe
 // Exercise a real WooCommerce cart/session before testing outbound delivery.
 require_once __DIR__ . '/cart-capture.php';
 
+// Exercise classic checkout and Store API order-completion callbacks.
+require_once __DIR__ . '/order-completion.php';
+
 // Exercise delivery, payload signing, success state, and retry behavior before deactivation.
 require_once __DIR__ . '/webhook-delivery.php';
 
