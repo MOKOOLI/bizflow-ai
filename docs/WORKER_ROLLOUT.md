@@ -31,8 +31,11 @@ The latest worker-related sequence is:
 3. `0017_worker_rls_scope.sql`
 4. `0018_workflow_execution_steps.sql`
 5. `0019_workflow_step_fencing.sql`
+6. `0020_worker_recovery_draft_input.sql` — narrowly scoped, read-only draft-input capability and its RLS policy.
+7. `0021_recovery_approval_draft_version.sql` — immutable draft-version binding for human approvals.
+8. `0022_recovery_approval_step_ledger.sql` — durable ledger integration for recovery approvals.
 
-Do not skip earlier migrations or apply a migration twice manually without checking its idempotency and current schema. Back up the database and test the complete sequence against a disposable database first.
+The sequence above is a summary of the latest worker/recovery-related migrations, not a substitute for checking the complete migration history and the exact filenames in the repository. Do not skip earlier migrations or apply a migration twice manually without checking its idempotency and current schema. Back up the database and test the complete sequence against a disposable database first.
 
 Worker RLS access is limited to the worker tables explicitly listed in the earlier migrations; membership-based application access is retained.
 
@@ -41,6 +44,9 @@ Worker RLS access is limited to the worker tables explicitly listed in the earli
 Before deploying a worker:
 - Generate a high-entropy secret of at least 32 characters.
 - Configure `BIZFLOW_WORKER_SECRET` only in the worker's trusted runtime and the protected application environment that validates requests.
+- Configure `BIZFLOW_WORKER_ALLOWED_ORGANIZATIONS` with an explicit comma-separated allowlist of organization UUIDs; missing or malformed scope must keep the worker unavailable.
+- Treat the shared secret as process authentication, not tenant identity: every holder can act within the configured allowlist. Use separate credentials and separately scoped deployments where worker-process isolation is required.
+- Before activation, move the draft-input capability behind a dedicated no-login database capability role or an equivalent isolated database credential; the current application database role is not full role isolation.
 - Never put the secret in browser code, source control, logs, query strings, or customer-visible settings.
 - Define a rotation procedure and rotate immediately if exposure is suspected.
 - Keep the worker disabled until the database migrations and environment configuration have been independently verified.
