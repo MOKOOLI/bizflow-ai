@@ -49,15 +49,23 @@ async function main() {
     await addButton.waitFor({ state: "visible", timeout: 15000 });
 
     // Observe the actual storefront request before clicking. WooCommerce may
-    // use AJAX or a classic form navigation depending on the active theme.
-    const addRequest = page.waitForResponse((candidate) => {
-      const url = candidate.url();
-      return url.includes("wc-ajax=add_to_cart") ||
-        new RegExp(`[?&]add-to-cart=${productId}(?:&|$)`).test(url);
+    // use AJAX, a GET query parameter, or a classic form POST whose
+    // add-to-cart product ID is in the request body rather than the URL.
+    const addRequestPromise = page.waitForRequest((request) => {
+      const url = request.url();
+      if (url.includes("wc-ajax=add_to_cart") ||
+          new RegExp(`[?&]add-to-cart=${productId}(?:&|$)`).test(url)) {
+        return true;
+      }
+
+      const postData = request.postData() || "";
+      return request.method() === "POST" &&
+        new RegExp(`(?:^|&)add-to-cart=${productId}(?:&|$)`).test(postData);
     }, { timeout: 15000 }).catch(() => null);
 
     await addButton.click();
-    const addResponse = await addRequest;
+    const addRequest = await addRequestPromise;
+    const addResponse = addRequest ? await addRequest.response() : null;
     if (!addResponse) {
       const diagnostics = await page.evaluate(() => ({
         url: location.href,
