@@ -39,11 +39,13 @@ test("step start is fenced, bounded, and respects the approval prerequisite", ()
 
 test("step completion and failure only transition the step owned by the current lease", () => {
   assert.match(stepComplete, /SET status = 'succeeded'/);
+  assert.match(stepComplete, /step_key = 'prepare_recovery_draft'/);
   assert.match(stepComplete, /status = 'running' AND lease_token = \$4/);
   assert.match(stepComplete, /lease_token = NULL/);
   assert.match(stepFail, /SET status = 'failed'/);
   assert.match(stepFail, /ALLOWED_ERROR_CODES/);
   assert.match(stepFail, /SAFE_ERROR_MESSAGES/);
+  assert.match(stepFail, /step_key = 'prepare_recovery_draft'/);
   assert.match(stepFail, /status = 'running' AND lease_token = \$6/);
   assert.doesNotMatch(stepFail, /body\.error_message/);
 });
