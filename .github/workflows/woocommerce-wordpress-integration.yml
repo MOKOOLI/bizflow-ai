@@ -6,14 +6,12 @@ on:
     paths:
       - ".wp-env.json"
       - "integrations/woocommerce-bizflow-abandonment/**"
-      - "tests/woocommerce-wordpress-runtime.integration.php"
       - ".github/workflows/woocommerce-wordpress-integration.yml"
   push:
     branches: [main]
     paths:
       - ".wp-env.json"
       - "integrations/woocommerce-bizflow-abandonment/**"
-      - "tests/woocommerce-wordpress-runtime.integration.php"
       - ".github/workflows/woocommerce-wordpress-integration.yml"
   workflow_dispatch:
 
@@ -40,21 +38,29 @@ jobs:
       - name: Start isolated WordPress and WooCommerce
         run: npx --yes @wordpress/env start
 
-      - name: Install WooCommerce
-        run: npx --yes @wordpress/env run cli wp plugin install woocommerce --force
+      - name: Initialize runtime diagnostics
+        run: touch runtime-test.log
 
-      - name: Activate and verify WooCommerce
+      - name: Install WooCommerce
         run: |
-          npx --yes @wordpress/env run cli wp plugin activate woocommerce
-          npx --yes @wordpress/env run cli wp plugin is-active woocommerce
+          set -o pipefail
+          npx --yes @wordpress/env run cli wp plugin install woocommerce --force 2>&1 | tee -a runtime-test.log
+
+      - name: Activate and verify WooCommerce in admin context
+        run: |
+          set -o pipefail
+          npx --yes @wordpress/env run cli wp --context=admin plugin activate woocommerce 2>&1 | tee -a runtime-test.log
+          npx --yes @wordpress/env run cli wp --context=admin plugin is-active woocommerce 2>&1 | tee -a runtime-test.log
 
       - name: Activate BizFlow adapter
-        run: npx --yes @wordpress/env run cli wp plugin activate bizflow-woocommerce-abandonment
+        run: |
+          set -o pipefail
+          npx --yes @wordpress/env run cli wp --context=admin plugin activate bizflow-woocommerce-abandonment 2>&1 | tee -a runtime-test.log
 
       - name: Verify real WordPress and WooCommerce runtime
         run: |
           set -o pipefail
-          npx --yes @wordpress/env run cli wp eval-file wp-content/plugins/bizflow-woocommerce-abandonment/tests/runtime-smoke.php 2>&1 | tee runtime-test.log
+          npx --yes @wordpress/env run cli wp --context=admin eval-file wp-content/plugins/bizflow-woocommerce-abandonment/tests/runtime-smoke.php 2>&1 | tee -a runtime-test.log
 
       - name: Upload runtime diagnostics
         if: always()
@@ -62,7 +68,7 @@ jobs:
         with:
           name: woocommerce-runtime-diagnostics
           path: runtime-test.log
-          if-no-files-found: ignore
+          if-no-files-found: error
 
       - name: Stop test environment
         if: always()
