@@ -40,8 +40,8 @@ jobs:
       - name: Start isolated WordPress and WooCommerce
         run: npx --yes @wordpress/env start
 
-      - name: Activate WooCommerce
-        run: npx --yes @wordpress/env run cli wp plugin activate woocommerce
+      - name: Install and activate WooCommerce
+        run: npx --yes @wordpress/env run cli wp plugin install woocommerce --activate --force
 
       - name: Activate BizFlow adapter
         run: npx --yes @wordpress/env run cli wp plugin activate bizflow-woocommerce-abandonment
