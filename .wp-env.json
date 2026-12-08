@@ -1,7 +1,6 @@
 {
   "core": "WordPress/WordPress#master",
   "plugins": [
-    "https://downloads.wordpress.org/plugin/woocommerce.latest-stable.zip",
     "./integrations/woocommerce-bizflow-abandonment"
   ],
   "config": {
