@@ -78,6 +78,40 @@ try {
         $session_hash
     ));
     bizflow_order_assert(!empty($store_api_completed), 'Store API checkout callback marks the matching checkout as completed');
+
+    // Simulate a checkout whose original WooCommerce session is no longer present.
+    $fallback_session_hash = hash('sha256', 'bizflow-order-fallback-' . wp_generate_uuid4());
+    $moved = $wpdb->update(
+        $table,
+        array('session_hash' => $fallback_session_hash, 'completed_at' => null, 'updated_at' => $now),
+        array('session_hash' => $session_hash),
+        array('%s', '%s', '%s'),
+        array('%s')
+    );
+    bizflow_order_assert($moved === 1, 'Checkout fixture can be detached from the current WooCommerce session');
+
+    BizFlow_WooCommerce_Abandonment::mark_order_completed($order->get_id(), array(), $order);
+    $classic_email_completed = $wpdb->get_var($wpdb->prepare(
+        "SELECT completed_at FROM {$table} WHERE session_hash = %s",
+        $fallback_session_hash
+    ));
+    bizflow_order_assert(!empty($classic_email_completed), 'Classic checkout callback falls back to billing-email matching when the session is unavailable');
+
+    $wpdb->update(
+        $table,
+        array('completed_at' => null, 'updated_at' => $now),
+        array('session_hash' => $fallback_session_hash),
+        array('%s', '%s'),
+        array('%s')
+    );
+
+    BizFlow_WooCommerce_Abandonment::mark_store_api_order_completed($order);
+    $store_api_email_completed = $wpdb->get_var($wpdb->prepare(
+        "SELECT completed_at FROM {$table} WHERE session_hash = %s",
+        $fallback_session_hash
+    ));
+    bizflow_order_assert(!empty($store_api_email_completed), 'Store API checkout callback falls back to billing-email matching when the session is unavailable');
+    $session_hash = $fallback_session_hash;
 } finally {
     if ($session_hash !== '') {
         $wpdb->delete($table, array('session_hash' => $session_hash), array('%s'));
