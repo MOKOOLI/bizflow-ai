@@ -47,7 +47,7 @@ jobs:
         run: npx --yes @wordpress/env run cli wp plugin activate bizflow-woocommerce-abandonment
 
       - name: Verify real WordPress and WooCommerce runtime
-        run: npx --yes @wordpress/env run cli wp eval-file tests/woocommerce-wordpress-runtime.integration.php
+        run: npx --yes @wordpress/env run cli wp eval-file wp-content/plugins/bizflow-woocommerce-abandonment/tests/runtime-smoke.php
 
       - name: Stop test environment
         if: always()
