@@ -25,8 +25,10 @@ if ($row) {
 } else {
     echo "No storefront capture record found; cleaning disposable fixture after an earlier test failure.\n";
 }
-$product = get_page_by_path('bizflow-runtime-http-fixture', OBJECT, 'product');
-if ($product) {
-    wp_delete_post($product->ID, true);
+foreach (array('bizflow-runtime-http-fixture', 'bizflow-runtime-browser-fixture') as $fixture_slug) {
+    $product = get_page_by_path($fixture_slug, OBJECT, 'product');
+    if ($product) {
+        wp_delete_post($product->ID, true);
+    }
 }
 delete_option(BizFlow_WooCommerce_Abandonment::OPTION);
