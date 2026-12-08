@@ -26,6 +26,7 @@ $existing_table = $GLOBALS['wpdb']->get_var($GLOBALS['wpdb']->prepare(
 bizflow_runtime_assert($existing_table === $table, 'Plugin activation created the abandoned-checkout table');
 bizflow_runtime_assert(wp_next_scheduled('bizflow_wc_cleanup_abandoned_checkouts') !== false, 'Plugin activation scheduled its cleanup event');
 bizflow_runtime_assert(has_action('woocommerce_cart_updated', array('BizFlow_WooCommerce_Abandonment', 'capture_cart')) !== false, 'Cart update hook is registered');
+bizflow_runtime_assert(has_action('woocommerce_add_to_cart', array('BizFlow_WooCommerce_Abandonment', 'capture_cart')) !== false, 'First add-to-cart event hook is registered');
 bizflow_runtime_assert(has_action('woocommerce_checkout_order_processed', array('BizFlow_WooCommerce_Abandonment', 'mark_order_completed')) !== false, 'Classic checkout completion hook is registered');
 bizflow_runtime_assert(has_action('woocommerce_store_api_checkout_order_processed', array('BizFlow_WooCommerce_Abandonment', 'mark_store_api_order_completed')) !== false, 'Store API checkout completion hook is registered');
 // Exercise delivery, payload signing, success state, and retry behavior before deactivation.
