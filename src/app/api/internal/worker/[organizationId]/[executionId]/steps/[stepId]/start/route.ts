@@ -114,9 +114,6 @@ export async function POST(
     if (result.reason === "exhausted") {
       return NextResponse.json({ error: "Workflow step attempt limit reached" }, { status: 409 });
     }
-    if (result.reason === "prerequisite") {
-      return NextResponse.json({ error: "Required preceding step has not succeeded" }, { status: 409 });
-    }
     if (result.reason !== "started") {
       return NextResponse.json({ error: "Workflow step cannot enter running state" }, { status: 409 });
     }
