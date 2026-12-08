@@ -42,6 +42,8 @@ ALTER SCHEMA worker_private OWNER TO bizflow_draft_input_owner;
 REVOKE ALL ON SCHEMA worker_private FROM PUBLIC;
 GRANT USAGE ON SCHEMA worker_private TO bizflow_draft_input;
 GRANT USAGE ON SCHEMA public TO bizflow_draft_input;
+GRANT USAGE ON SCHEMA public TO bizflow_draft_input_owner;
+GRANT REFERENCES (id) ON public.organizations TO bizflow_draft_input_owner;
 
 SET ROLE bizflow_draft_input_owner;
 CREATE TABLE IF NOT EXISTS worker_private.draft_input_role_scopes (
