@@ -8,6 +8,7 @@ import { chromium } from "playwright";
 const base = (process.env.WP_ENV_TESTS_URL || "http://localhost:8888").replace(/\/$/, "");
 const productId = process.env.BIZFLOW_FIXTURE_PRODUCT_ID;
 const productUrl = process.env.BIZFLOW_FIXTURE_PRODUCT_URL;
+const productTitle = process.env.BIZFLOW_FIXTURE_PRODUCT_TITLE || productTitle;
 
 async function main() {
   if (!/^\d+$/.test(productId || "") || !productUrl) {
@@ -27,7 +28,7 @@ async function main() {
     }
 
     // Classic templates and block themes render the product title differently.
-    const title = page.locator("h1").filter({ hasText: "BizFlow Runtime HTTP Fixture" }).first();
+    const title = page.locator("h1").filter({ hasText: productTitle }).first();
     try {
       await title.waitFor({ state: "visible", timeout: 15000 });
     } catch {
@@ -41,26 +42,27 @@ async function main() {
     }
 
     const renderedTitle = (await title.innerText()).trim();
-    if (!renderedTitle.includes("BizFlow Runtime HTTP Fixture")) {
+    if (!renderedTitle.includes(productTitle)) {
       throw new Error(`Unexpected WooCommerce product title: ${renderedTitle}`);
     }
 
     const addButton = page.locator("form.cart button.single_add_to_cart_button").first();
     await addButton.waitFor({ state: "visible", timeout: 15000 });
 
-    // Observe the actual storefront request before clicking. WooCommerce may
-    // use AJAX, a GET query parameter, or a classic form POST whose
-    // add-to-cart product ID is in the request body rather than the URL.
+    // Match WooCommerce's supported add-to-cart transports, including themes
+    // that submit the native product form to its canonical URL.
+    const formAction = await addButton.evaluate((button) => button.closest("form")?.action);
+    const formUrl = new URL(formAction || productUrl, base);
     const addRequestPromise = page.waitForRequest((request) => {
-      const url = request.url();
-      if (url.includes("wc-ajax=add_to_cart") ||
-          new RegExp(`[?&]add-to-cart=${productId}(?:&|$)`).test(url)) {
-        return true;
-      }
-
-      const postData = request.postData() || "";
-      return request.method() === "POST" &&
-        new RegExp(`(?:^|&)add-to-cart=${productId}(?:&|$)`).test(postData);
+      const url = new URL(request.url());
+      const body = new URLSearchParams(request.postData() || "");
+      return url.searchParams.get("wc-ajax") === "add_to_cart" ||
+        url.searchParams.get("add-to-cart") === productId ||
+        body.get("add-to-cart") === productId ||
+        body.get("product_id") === productId ||
+        (request.method() === "POST" &&
+          url.origin === formUrl.origin &&
+          url.pathname === formUrl.pathname);
     }, { timeout: 15000 }).catch(() => null);
 
     await addButton.click();
@@ -72,6 +74,7 @@ async function main() {
         buttonText: document.querySelector("form.cart button.single_add_to_cart_button")?.textContent?.trim(),
         formAction: document.querySelector("form.cart")?.getAttribute("action"),
         bodyText: document.body.innerText.slice(0, 500),
+        cartNotice: document.querySelector(".woocommerce-message")?.textContent?.trim() || null,
       }));
       throw new Error(`Native Add to cart click produced no WooCommerce add request: ${JSON.stringify({ diagnostics, browserErrors })}`);
     }
