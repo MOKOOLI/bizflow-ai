@@ -24,8 +24,26 @@ async function main() {
       throw new Error(`Product page returned HTTP ${response?.status() ?? "no response"}.`);
     }
 
-    const title = page.getByRole("heading", { name: "BizFlow Runtime HTTP Fixture" }).first();
-    await title.waitFor({ state: "visible", timeout: 15000 });
+    // WooCommerce's canonical product-title class is more stable across themes
+    // than an accessible-heading role/name, which can vary with theme markup.
+    const title = page.locator(".product_title").first();
+    try {
+      await title.waitFor({ state: "visible", timeout: 15000 });
+    } catch {
+      const diagnostics = await page.evaluate(() => ({
+        url: location.href,
+        documentTitle: document.title,
+        productTitle: document.querySelector(".product_title")?.textContent?.trim() || null,
+        bodyText: document.body.innerText.slice(0, 600),
+      }));
+      throw new Error(`WooCommerce product title was not visible: ${JSON.stringify(diagnostics)}`);
+    }
+
+    const renderedTitle = (await title.innerText()).trim();
+    if (!renderedTitle.includes("BizFlow Runtime HTTP Fixture")) {
+      throw new Error(`Unexpected WooCommerce product title: ${renderedTitle}`);
+    }
+
     const addButton = page.locator("form.cart button.single_add_to_cart_button").first();
     await addButton.waitFor({ state: "visible", timeout: 15000 });
     await addButton.click();
