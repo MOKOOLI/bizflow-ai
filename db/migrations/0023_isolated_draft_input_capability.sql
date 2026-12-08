@@ -6,6 +6,21 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'bizflow_draft_input') THEN
     RAISE EXCEPTION 'Create the dedicated bizflow_draft_input database role before applying migration 0023';
   END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_roles
+    WHERE rolname = 'bizflow_draft_input'
+      AND (rolsuper OR rolcreatedb OR rolcreaterole OR rolinherit OR rolbypassrls)
+  ) THEN
+    RAISE EXCEPTION 'bizflow_draft_input must be non-superuser, NOINHERIT, and NOBYPASSRLS with no database or role administration privileges';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_auth_members
+    WHERE member = (SELECT oid FROM pg_roles WHERE rolname = 'bizflow_draft_input')
+  ) THEN
+    RAISE EXCEPTION 'bizflow_draft_input must not inherit membership in any other database role';
+  END IF;
 END
 $role_check$;
 
