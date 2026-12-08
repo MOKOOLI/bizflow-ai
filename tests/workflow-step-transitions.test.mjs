@@ -28,6 +28,9 @@ test("step start is fenced, bounded, and respects the approval prerequisite", ()
   assert.match(start, /lease_token = \$4/);
   assert.match(start, /lease_token IS DISTINCT FROM \$4/);
   assert.match(start, /prepare_recovery_draft/);
+  assert.match(start, /step\.step_key === "request_human_approval"/);
+  assert.match(start, /reason: "human_gate"/);
+  assert.match(start, /Only the authenticated approval action/);
   assert.match(start, /status = 'succeeded'/);
   assert.match(start, /FOR UPDATE/);
 });
