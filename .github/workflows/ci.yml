@@ -45,6 +45,8 @@ jobs:
           sudo apt-get install -y postgresql-client
       - name: Provision CI-only draft-input capability role
         run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE bizflow_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "GRANT bizflow_owner TO postgres"
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE bizflow_draft_input_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS"
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE bizflow_draft_input LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS"
       - name: Apply migrations to ephemeral PostgreSQL
