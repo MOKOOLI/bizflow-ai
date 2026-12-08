@@ -5,6 +5,11 @@
 if (!defined('ABSPATH') || !class_exists('WooCommerce') || !class_exists('BizFlow_WooCommerce_Abandonment')) {
     throw new RuntimeException('WordPress, WooCommerce, and BizFlow adapter are required.');
 }
+// The disposable wp-env site may inherit WooCommerce's Coming Soon mode.
+// Disable storefront gating so published fixture products are publicly rendered.
+update_option('woocommerce_coming_soon', 'no');
+update_option('woocommerce_store_pages_only', 'no');
+
 $slug = 'bizflow-runtime-http-fixture';
 $product = get_page_by_path($slug, OBJECT, 'product');
 if ($product) {
