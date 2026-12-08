@@ -267,8 +267,10 @@ BEGIN
 END;
 $worker_draft_input$;
 
+GRANT CREATE ON SCHEMA public TO bizflow_draft_input_owner;
 ALTER FUNCTION public.get_worker_recovery_draft_input(uuid, uuid, uuid)
   OWNER TO bizflow_draft_input_owner;
+REVOKE CREATE ON SCHEMA public FROM bizflow_draft_input_owner;
 REVOKE ALL ON FUNCTION public.get_worker_recovery_draft_input(uuid, uuid, uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.get_worker_recovery_draft_input(uuid, uuid, uuid) FROM CURRENT_USER;
 GRANT EXECUTE ON FUNCTION public.get_worker_recovery_draft_input(uuid, uuid, uuid)
