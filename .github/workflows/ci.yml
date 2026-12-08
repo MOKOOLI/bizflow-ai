@@ -53,6 +53,8 @@ jobs:
           done
       - name: PostgreSQL RLS integration tests
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/postgres-rls.integration.sql
+      - name: Draft-input capability role boundary tests
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/draft-input-capability-boundary.integration.sql
       - name: Setup Node
         uses: actions/setup-node@v5
         with:
