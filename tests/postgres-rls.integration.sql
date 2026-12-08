@@ -173,8 +173,11 @@ BEGIN
     RAISE EXCEPTION 'draft input projection exposed customer contact PII';
   END IF;
 
-  SELECT count(*) INTO n FROM customers;
-  IF n <> 1 THEN RAISE EXCEPTION 'draft-input role tenant scope failed: %', n; END IF;
+  BEGIN
+    PERFORM 1 FROM customers;
+    RAISE EXCEPTION 'draft-input login unexpectedly queried customer rows directly';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
 
   BEGIN
     PERFORM 1 FROM worker_private.draft_input_role_scopes;
@@ -195,16 +198,15 @@ BEGIN
   );
   IF n <> 0 THEN RAISE EXCEPTION 'stale lease unexpectedly returned draft input'; END IF;
 
-  SELECT count(*) INTO n FROM public.get_worker_recovery_draft_input(
-    '20000000-0000-4000-8000-000000000002',
-    '80000000-0000-4000-8000-000000000002',
-    'd0000000-0000-4000-8000-000000000002'
-  );
-  IF n <> 0 THEN RAISE EXCEPTION 'cross-tenant draft input unexpectedly returned rows'; END IF;
-
-  SELECT count(*) INTO n FROM customers
-  WHERE organization_id = '20000000-0000-4000-8000-000000000002';
-  IF n <> 0 THEN RAISE EXCEPTION 'draft-input role read an unmapped tenant'; END IF;
+  BEGIN
+    PERFORM * FROM public.get_worker_recovery_draft_input(
+      '20000000-0000-4000-8000-000000000002',
+      '80000000-0000-4000-8000-000000000002',
+      'd0000000-0000-4000-8000-000000000002'
+    );
+    RAISE EXCEPTION 'cross-tenant draft input unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
 END $draft_input$;
 RESET SESSION AUTHORIZATION;
 
