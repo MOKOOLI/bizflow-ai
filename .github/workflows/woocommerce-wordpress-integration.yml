@@ -32,7 +32,10 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: 24.18.0
+
+      - name: Ensure current npm for wp-env dependencies
+        run: npm install --global npm@latest
 
       - name: Start isolated WordPress and WooCommerce
         run: npx --yes @wordpress/env start
@@ -48,4 +51,4 @@ jobs:
 
       - name: Stop test environment
         if: always()
-        run: npx --yes @wordpress/env stop
+        run: npx --yes @wordpress/env stop || true
