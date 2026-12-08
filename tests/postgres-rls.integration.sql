@@ -185,6 +185,11 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 
+  SELECT count(*) INTO n FROM organization_memberships;
+  IF n <> 0 THEN
+    RAISE EXCEPTION 'draft-input owner unexpectedly saw membership rows without a verified user context';
+  END IF;
+
   BEGIN
     PERFORM email_normalized FROM customers;
     RAISE EXCEPTION 'draft-input role unexpectedly read customer email';
