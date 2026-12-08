@@ -55,8 +55,8 @@ test("database projection remains lease-fenced and PII-minimized", () => {
 test("draft-input database capability is separately authenticated and database-tenant-scoped", () => {
   assert.match(db, /BIZFLOW_DRAFT_INPUT_DATABASE_URL/);
   assert.match(db, /withDraftInputCapability/);
-  assert.match(db, /role\.rolcanlogin/);
-  assert.match(db, /role\.rolbypassrls/);
+  assert.match(db, /r\\.rolcanlogin/);
+  assert.match(db, /r\\.rolbypassrls/);
   assert.match(db, /has_memberships/);
   assert.match(db, /role\.session_user/);
   assert.match(isolation, /CREATE SCHEMA IF NOT EXISTS worker_private/);
