@@ -1,0 +1,51 @@
+name: WooCommerce WordPress integration
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".wp-env.json"
+      - "integrations/woocommerce-bizflow-abandonment/**"
+      - "tests/woocommerce-wordpress-runtime.integration.php"
+      - ".github/workflows/woocommerce-wordpress-integration.yml"
+  push:
+    branches: [main]
+    paths:
+      - ".wp-env.json"
+      - "integrations/woocommerce-bizflow-abandonment/**"
+      - "tests/woocommerce-wordpress-runtime.integration.php"
+      - ".github/workflows/woocommerce-wordpress-integration.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wordpress-woocommerce-runtime:
+    name: WordPress + WooCommerce runtime smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Start isolated WordPress and WooCommerce
+        run: npx --yes @wordpress/env start
+
+      - name: Activate WooCommerce
+        run: npx --yes @wordpress/env run cli wp plugin activate woocommerce
+
+      - name: Activate BizFlow adapter
+        run: npx --yes @wordpress/env run cli wp plugin activate bizflow-woocommerce-abandonment
+
+      - name: Verify real WordPress and WooCommerce runtime
+        run: npx --yes @wordpress/env run cli wp eval-file tests/woocommerce-wordpress-runtime.integration.php
+
+      - name: Stop test environment
+        if: always()
+        run: npx --yes @wordpress/env stop
