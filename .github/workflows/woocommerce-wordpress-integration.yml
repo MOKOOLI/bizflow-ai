@@ -46,6 +46,11 @@ jobs:
           set -o pipefail
           npx --yes @wordpress/env run cli wp plugin install woocommerce --force 2>&1 | tee -a runtime-test.log
 
+      - name: Initialize WooCommerce database schema
+        run: |
+          set -o pipefail
+          npx --yes @wordpress/env run cli wp --context=admin eval 'require_once WP_PLUGIN_DIR . "/woocommerce/woocommerce.php"; WC_Install::install(); $missing = WC_Install::get_missing_base_tables(); if ( ! empty( $missing ) ) { WP_CLI::error( "WooCommerce base tables are still missing: " . implode( ", ", $missing ) ); } WP_CLI::success( "WooCommerce base tables are ready." );' 2>&1 | tee -a runtime-test.log
+
       - name: Activate and verify WooCommerce in admin context
         run: |
           set -o pipefail
