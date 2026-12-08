@@ -57,9 +57,9 @@ async function main() {
       await removeLink.click();
       await page.waitForLoadState("domcontentloaded").catch(() => {});
     }
-    const baselineCartText = (await page.locator("body").innerText()).toLowerCase();
-    if (baselineCartText.includes(productTitle.toLowerCase())) {
-      throw new Error(`Browser fixture was already in the shopper cart before the native Add to cart click: ${JSON.stringify({ cartUrl: page.url(), cookies: await context.cookies(base), cartText: baselineCartText.slice(0, 700), cartHtml: (await page.locator("body").innerHTML()).slice(0, 1600) })}`);
+    const remainingFixtureRows = page.locator(".woocommerce-cart-form .cart_item").filter({ hasText: productTitle });
+    if (await remainingFixtureRows.count()) {
+      throw new Error(`Browser fixture remained in the WooCommerce cart before the native Add to cart click: ${JSON.stringify({ cartUrl: page.url(), cookies: await context.cookies(base), cartRows: await page.locator(".woocommerce-cart-form .cart_item").allTextContents() })}`);
     }
 
     await page.goto(productUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
