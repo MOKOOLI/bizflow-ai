@@ -177,6 +177,12 @@ BEGIN
   IF n <> 1 THEN RAISE EXCEPTION 'draft-input role tenant scope failed: %', n; END IF;
 
   BEGIN
+    PERFORM 1 FROM worker_private.draft_input_role_scopes;
+    RAISE EXCEPTION 'draft-input login unexpectedly read its private scope registry';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  BEGIN
     PERFORM email_normalized FROM customers;
     RAISE EXCEPTION 'draft-input role unexpectedly read customer email';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
