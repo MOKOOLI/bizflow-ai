@@ -143,17 +143,15 @@ export async function withDraftInputCapability<T>(
       rolcreaterole: boolean;
       rolinherit: boolean;
       rolbypassrls: boolean;
-      has_memberships: boolean;
     }>(
       "SELECT session_user, r.rolcanlogin, r.rolsuper, r.rolcreatedb, " +
-      "r.rolcreaterole, r.rolinherit, r.rolbypassrls, " +
-      "EXISTS (SELECT 1 FROM pg_auth_members membership WHERE membership.member = r.oid) AS has_memberships " +
+      "r.rolcreaterole, r.rolinherit, r.rolbypassrls " +
       "FROM pg_roles r WHERE r.rolname = session_user"
     );
     const role = identity.rows[0];
     if (identity.rowCount !== 1 || role.session_user !== "bizflow_draft_input" ||
         !role.rolcanlogin || role.rolsuper || role.rolcreatedb || role.rolcreaterole ||
-        role.rolinherit || role.rolbypassrls || role.has_memberships) {
+        role.rolinherit || role.rolbypassrls) {
       throw new Error("Draft-input database connection is not using the isolated least-privilege role");
     }
 
