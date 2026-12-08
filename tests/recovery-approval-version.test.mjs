@@ -45,7 +45,7 @@ test("approval revalidates the exact draft version and content while holding the
   assert.match(actions, /LIMIT 1 FOR UPDATE/);
 });
 
-test("rejection remains possible after consent withdrawal; suppression invalidates the version", () => {
+test("rejection can proceed after consent withdrawal while still pending; suppression invalidates the version", () => {
   assert.match(actions, /if \(decision === "approved"\)/);
   assert.match(actions, /decision === "approved" \? "succeeded" : "cancelled"/);
   assert.match(actions, /draft_version = draft_version \+ 1/);
