@@ -61,6 +61,22 @@ jobs:
           set -o pipefail
           npx --yes @wordpress/env run cli wp --context=admin plugin activate bizflow-woocommerce-abandonment 2>&1 | tee -a runtime-test.log
 
+      - name: Prepare disposable storefront HTTP fixture
+        run: |
+          set -o pipefail
+          npx --yes @wordpress/env run cli wp --context=admin eval-file wp-content/plugins/bizflow-woocommerce-abandonment/tests/http-storefront-setup.php 2>&1 | tee -a runtime-test.log
+
+      - name: Exercise WooCommerce storefront over HTTP
+        run: |
+          set -o pipefail
+          WP_ENV_TESTS_URL=http://localhost:8888 node integrations/woocommerce-bizflow-abandonment/tests/storefront-http-smoke.mjs 2>&1 | tee -a runtime-test.log
+
+      - name: Verify and clean storefront HTTP fixture
+        if: always()
+        run: |
+          set -o pipefail
+          npx --yes @wordpress/env run cli wp --context=admin eval-file wp-content/plugins/bizflow-woocommerce-abandonment/tests/http-storefront-verify-cleanup.php 2>&1 | tee -a runtime-test.log
+
       - name: Verify real WordPress and WooCommerce runtime
         run: |
           set -o pipefail
