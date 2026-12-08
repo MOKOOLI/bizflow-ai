@@ -72,6 +72,24 @@ async function main() {
     await page.goto(productUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
     const addButton = page.locator("form.cart button.single_add_to_cart_button").first();
     await addButton.waitFor({ state: "visible", timeout: 15000 });
+    const preClickDiagnostics = await page.evaluate(() => {
+      const form = document.querySelector("form.cart");
+      const button = form?.querySelector("button.single_add_to_cart_button");
+      return {
+        url: location.href,
+        buttonText: button?.textContent?.trim(),
+        buttonType: button?.getAttribute("type"),
+        buttonDisabled: button?.disabled,
+        formMethod: form?.method,
+        formAction: form?.action,
+        formValid: form?.checkValidity(),
+        noticeBeforeClick: document.querySelector(".woocommerce-message, .woocommerce-notices-wrapper")?.textContent?.trim() || null,
+        cartCount: document.querySelector(".cart-contents .count, .wc-block-mini-cart__badge")?.textContent?.trim() || null,
+      };
+    });
+    await addButton.evaluate((button) => {
+      button.addEventListener("click", () => { window.__bizflowNativeAddClickObserved = true; }, { once: true, capture: true });
+    });
 
     // Match WooCommerce's supported add-to-cart transports, including themes
     // that submit the native product form to its canonical URL.
@@ -97,7 +115,7 @@ async function main() {
         cartNotice: document.querySelector(".woocommerce-message")?.textContent?.trim() || null,
         forms: [...document.forms].map((form) => ({ action: form.action, method: form.method, fields: [...new FormData(form).entries()] })),
       }));
-      throw new Error(`Native Add to cart click produced no WooCommerce add request: ${JSON.stringify({ diagnostics, browserErrors, observedRequests: observedRequests.slice(-40) })}`);
+      throw new Error(`Native Add to cart click produced no WooCommerce add request: ${JSON.stringify({ preClickDiagnostics, clickObserved: await page.evaluate(() => Boolean(window.__bizflowNativeAddClickObserved)), diagnostics, browserErrors, observedRequests: observedRequests.slice(-60) })}`);
     }
     if (!addResponse.ok()) {
       throw new Error(`WooCommerce add-to-cart request returned HTTP ${addResponse.status()} at ${addResponse.url()}.`);
