@@ -29,6 +29,9 @@ bizflow_runtime_assert(has_action('woocommerce_cart_updated', array('BizFlow_Woo
 bizflow_runtime_assert(has_action('woocommerce_add_to_cart', array('BizFlow_WooCommerce_Abandonment', 'capture_cart')) !== false, 'First add-to-cart event hook is registered');
 bizflow_runtime_assert(has_action('woocommerce_checkout_order_processed', array('BizFlow_WooCommerce_Abandonment', 'mark_order_completed')) !== false, 'Classic checkout completion hook is registered');
 bizflow_runtime_assert(has_action('woocommerce_store_api_checkout_order_processed', array('BizFlow_WooCommerce_Abandonment', 'mark_store_api_order_completed')) !== false, 'Store API checkout completion hook is registered');
+// Exercise a real WooCommerce cart/session before testing outbound delivery.
+require_once __DIR__ . '/cart-capture.php';
+
 // Exercise delivery, payload signing, success state, and retry behavior before deactivation.
 require_once __DIR__ . '/webhook-delivery.php';
 
