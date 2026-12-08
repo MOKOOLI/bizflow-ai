@@ -219,6 +219,11 @@ export function compileWorkflowPlan(input: WorkflowPlanInput): WorkflowPlan {
   const draft = planned.find((step) => step.key === "prepare_recovery_draft");
   const approval = planned.find((step) => step.key === "request_human_approval");
 
+  if (approval && ["running", "waiting_approval", "succeeded"].includes(approval.status) &&
+      draft?.status !== "succeeded") {
+    blockers.push("Human-approval step cannot be active or complete before draft preparation succeeds.");
+  }
+
   if (blockers.length === 0) {
     if (input.executionStatus === "queued" || input.executionStatus === "failed") {
       decision = "awaiting_worker_claim";
