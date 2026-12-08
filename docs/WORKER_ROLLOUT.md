@@ -32,7 +32,7 @@ The latest worker-related sequence is:
 4. `0018_workflow_execution_steps.sql`
 5. `0019_workflow_step_fencing.sql`
 6. `0020_worker_recovery_draft_input.sql` — narrowly scoped, read-only draft-input capability and its RLS policy.
-7. `0021_recovery_approval_draft_version.sql` — immutable draft-version binding for human approvals.
+7. `0021_version_bound_recovery_approvals.sql` — immutable draft-version binding for human approvals.
 8. `0022_recovery_approval_step_ledger.sql` — durable ledger integration for recovery approvals.
 
 The sequence above is a summary of the latest worker/recovery-related migrations, not a substitute for checking the complete migration history and the exact filenames in the repository. Do not skip earlier migrations or apply a migration twice manually without checking its idempotency and current schema. Back up the database and test the complete sequence against a disposable database first.
