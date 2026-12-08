@@ -11,6 +11,7 @@ $role_check$;
 
 CREATE SCHEMA IF NOT EXISTS worker_private;
 REVOKE ALL ON SCHEMA worker_private FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO bizflow_draft_input;
 
 CREATE TABLE IF NOT EXISTS worker_private.draft_input_role_scopes (
   login_role name NOT NULL,
