@@ -306,7 +306,9 @@ final class BizFlow_WooCommerce_Abandonment {
         }
 
         $signature = base64_encode(hash_hmac('sha256', $body, $settings['secret'], true));
-        $response = wp_remote_post($settings['endpoint'], array(
+        // Use WordPress's safe HTTP API to reject private/local targets and unsafe redirects.
+        // Endpoint validation at settings-save time is not sufficient for stored or tampered options.
+        $response = wp_safe_remote_post($settings['endpoint'], array(
             'timeout' => 15,
             'redirection' => 0,
             'blocking' => true,

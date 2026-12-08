@@ -317,3 +317,15 @@ test("WooCommerce admin settings never render the saved webhook secret", () => {
   assert.doesNotMatch(plugin, /name=\"<\?php echo esc_attr\(self::OPTION\); \?>\[secret\]\" value=\"<\?php echo esc_attr\(\$settings\['secret'\]\); \?>\"/);
   assert.match(plugin, /leave blank to keep current secret/i);
 });
+
+
+test("WooCommerce adapter uses WordPress safe HTTP egress for webhook delivery", () => {
+  const adapter = readFileSync(
+    new URL("../integrations/woocommerce-bizflow-abandonment/bizflow-woocommerce-abandonment.php", import.meta.url),
+    "utf8"
+  );
+
+  assert.match(adapter, /wp_safe_remote_post\(\$settings\['endpoint'\], array\(/);
+  assert.match(adapter, /'redirection'\s*=>\s*0/);
+  assert.doesNotMatch(adapter, /\bwp_remote_post\(\$settings\['endpoint'\]/);
+});
