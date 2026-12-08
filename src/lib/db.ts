@@ -1,6 +1,6 @@
 import { Pool, type PoolClient } from "@neondatabase/serverless";
 
-const globalForDb = globalThis as typeof globalThis & { bizflowPool?: Pool };
+const globalForDb = globalThis as typeof globalThis & { bizflowPool?: Pool; bizflowDraftInputPool?: Pool };
 
 function getPool() {
   if (!process.env.DATABASE_URL) {
@@ -114,6 +114,52 @@ export async function withWorker<T>(
   work: (client: PoolClient) => Promise<T>
 ): Promise<T> {
   const client = await getPool().connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.organization_id', $1, true)", [organizationId]);
+    await client.query("SELECT set_config('app.worker', 'true', true)");
+    const result = await work(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+
+/**
+ * Run the read-only recovery projection using a separate database login.
+ * This credential must be a dedicated bizflow_draft_input role whose
+ * database-side organization scope is maintained in worker_private.
+ */
+function getDraftInputPool() {
+  const connectionString = process.env.BIZFLOW_DRAFT_INPUT_DATABASE_URL;
+  if (!connectionString) {
+    throw new Error("BIZFLOW_DRAFT_INPUT_DATABASE_URL is not configured");
+  }
+  if (!globalForDb.bizflowDraftInputPool) {
+    globalForDb.bizflowDraftInputPool = new Pool({
+      connectionString,
+      max: 2,
+      idleTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 10_000
+    });
+  }
+  return globalForDb.bizflowDraftInputPool;
+}
+
+export function isDraftInputCapabilityConfigured(): boolean {
+  return Boolean(process.env.BIZFLOW_DRAFT_INPUT_DATABASE_URL);
+}
+
+export async function withDraftInputCapability<T>(
+  organizationId: string,
+  work: (client: PoolClient) => Promise<T>
+): Promise<T> {
+  const client = await getDraftInputPool().connect();
   try {
     await client.query("BEGIN");
     await client.query("SELECT set_config('app.organization_id', $1, true)", [organizationId]);
