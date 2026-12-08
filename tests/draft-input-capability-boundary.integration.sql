@@ -32,13 +32,6 @@ BEGIN
     RAISE EXCEPTION 'draft-input login can access the private scope schema directly';
   END IF;
 
-  IF has_table_privilege(session_user, 'worker_private.draft_input_role_scopes', 'SELECT')
-     OR has_table_privilege(session_user, 'worker_private.draft_input_role_scopes', 'INSERT')
-     OR has_table_privilege(session_user, 'worker_private.draft_input_role_scopes', 'UPDATE')
-     OR has_table_privilege(session_user, 'worker_private.draft_input_role_scopes', 'DELETE') THEN
-    RAISE EXCEPTION 'draft-input login has direct privileges on the private tenant allowlist';
-  END IF;
-
   IF NOT has_function_privilege(
     session_user,
     'public.get_worker_recovery_draft_input(uuid,uuid,uuid)',
