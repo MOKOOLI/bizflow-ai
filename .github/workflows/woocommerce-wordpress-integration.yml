@@ -1,0 +1,109 @@
+name: WooCommerce WordPress integration
+# Runtime coverage includes real cart/session capture and signed webhook delivery.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".wp-env.json"
+      - "integrations/woocommerce-bizflow-abandonment/**"
+      - ".github/workflows/woocommerce-wordpress-integration.yml"
+  push:
+    branches: [main]
+    paths:
+      - ".wp-env.json"
+      - "integrations/woocommerce-bizflow-abandonment/**"
+      - ".github/workflows/woocommerce-wordpress-integration.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wordpress-woocommerce-runtime:
+    name: WordPress + WooCommerce runtime smoke test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24.18.0
+
+      - name: Ensure current npm for wp-env dependencies
+        run: npm install --global npm@latest
+
+      - name: Start isolated WordPress and WooCommerce
+        run: npx --yes @wordpress/env start
+
+      - name: Initialize runtime diagnostics
+        run: |
+          touch runtime-test.log
+          npx --yes @wordpress/env run cli wp config set WP_DEBUG false --raw 2>&1 | tee -a runtime-test.log
+          npx --yes @wordpress/env run cli wp config set WP_DEBUG_LOG false --raw 2>&1 | tee -a runtime-test.log
+
+      - name: Install WooCommerce
+        run: |
+          set -o pipefail
+          npx --yes @wordpress/env run cli wp plugin install woocommerce --force 2>&1 | tee -a runtime-test.log
+
+      - name: Activate and verify WooCommerce in admin context
+        run: |
+          set -o pipefail
+          npx --yes @wordpress/env run cli wp --context=admin plugin activate woocommerce 2>&1 | tee -a runtime-test.log
+          npx --yes @wordpress/env run cli wp --context=admin plugin is-active woocommerce 2>&1 | tee -a runtime-test.log
+
+      - name: Activate BizFlow adapter
+        run: |
+          set -o pipefail
+          npx --yes @wordpress/env run cli wp --context=admin plugin activate bizflow-woocommerce-abandonment 2>&1 | tee -a runtime-test.log
+
+      - name: Prepare disposable storefront HTTP fixture
+        run: |
+          set -o pipefail
+          npx --yes @wordpress/env run cli wp --context=admin eval-file wp-content/plugins/bizflow-woocommerce-abandonment/tests/http-storefront-setup.php 2>&1 | tee -a runtime-test.log
+
+      - name: Exercise WooCommerce storefront over HTTP
+        run: |
+          set -o pipefail
+          PRODUCT_ID=$(npx --yes @wordpress/env run cli wp post list --post_type=product --name=bizflow-runtime-http-fixture --field=ID --format=ids)
+          if [ -z "$PRODUCT_ID" ]; then echo "Fixture product ID was not created." | tee -a runtime-test.log; exit 1; fi
+          WP_ENV_TESTS_URL=http://localhost:8888 BIZFLOW_FIXTURE_PRODUCT_ID="$PRODUCT_ID" BIZFLOW_FIXTURE_PRODUCT_URL="http://localhost:8888/?p=$PRODUCT_ID" node integrations/woocommerce-bizflow-abandonment/tests/storefront-http-smoke.mjs 2>&1 | tee -a runtime-test.log
+
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+
+      - name: Exercise WooCommerce storefront in Chromium
+        run: |
+          set -o pipefail
+          PRODUCT_ID=$(npx --yes @wordpress/env run cli wp post list --post_type=product --name=bizflow-runtime-browser-fixture --field=ID --format=ids)
+          if [ -z "$PRODUCT_ID" ]; then echo "Browser fixture product ID was not created." | tee -a runtime-test.log; exit 1; fi
+          WP_ENV_TESTS_URL=http://localhost:8888 BIZFLOW_FIXTURE_PRODUCT_ID="$PRODUCT_ID" BIZFLOW_FIXTURE_PRODUCT_TITLE="BizFlow Runtime Browser Fixture" BIZFLOW_FIXTURE_PRODUCT_URL="http://localhost:8888/?p=$PRODUCT_ID" node integrations/woocommerce-bizflow-abandonment/tests/storefront-browser-smoke.mjs 2>&1 | tee -a runtime-test.log
+
+      - name: Verify and clean storefront HTTP fixture
+        if: always()
+        run: |
+          set -o pipefail
+          npx --yes @wordpress/env run cli wp --context=admin eval-file wp-content/plugins/bizflow-woocommerce-abandonment/tests/http-storefront-verify-cleanup.php 2>&1 | tee -a runtime-test.log
+
+      - name: Verify real WordPress and WooCommerce runtime
+        run: |
+          set -o pipefail
+          npx --yes @wordpress/env run cli wp --context=admin eval-file wp-content/plugins/bizflow-woocommerce-abandonment/tests/runtime-smoke.php 2>&1 | tee -a runtime-test.log
+
+      - name: Upload runtime diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: woocommerce-runtime-diagnostics
+          path: runtime-test.log
+          if-no-files-found: error
+
+      - name: Stop test environment
+        if: always()
+        run: npx --yes @wordpress/env stop || true

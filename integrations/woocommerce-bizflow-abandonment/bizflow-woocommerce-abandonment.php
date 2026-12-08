@@ -87,6 +87,8 @@ final class BizFlow_WooCommerce_Abandonment {
         }
 
         add_action('woocommerce_cart_updated', array(__CLASS__, 'capture_cart'), 20);
+        // Capture immediately when a shopper adds the first item to the cart.
+        add_action('woocommerce_add_to_cart', array(__CLASS__, 'capture_cart'), 20, 0);
         add_action('woocommerce_checkout_update_order_review', array(__CLASS__, 'capture_checkout_review'), 20, 1);
         add_action('woocommerce_checkout_order_processed', array(__CLASS__, 'mark_order_completed'), 20, 3);
         add_action('woocommerce_store_api_checkout_order_processed', array(__CLASS__, 'mark_store_api_order_completed'), 20, 1);
