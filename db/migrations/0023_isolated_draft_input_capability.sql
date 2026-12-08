@@ -7,6 +7,13 @@ BEGIN
     RAISE EXCEPTION 'Create the dedicated bizflow_draft_input database role before applying migration 0023';
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_roles
+    WHERE rolname = 'bizflow_draft_input' AND rolcanlogin
+  ) THEN
+    RAISE EXCEPTION 'bizflow_draft_input must be a LOGIN role';
+  END IF;
+
   IF EXISTS (
     SELECT 1 FROM pg_roles
     WHERE rolname = 'bizflow_draft_input'
@@ -145,6 +152,10 @@ GRANT SELECT (id, organization_id, display_name)
   ON public.store_connections TO bizflow_draft_input_owner;
 GRANT SELECT (organization_id, customer_id, lifted_at)
   ON public.customer_contact_suppressions TO bizflow_draft_input_owner;
+-- Existing permissive tenant policies reference membership rows. The capability
+-- owner needs these two columns so PostgreSQL can evaluate those policies;
+-- the membership table's own RLS still applies, and no role can read user data
+-- outside the transaction's authorized context.
 GRANT SELECT (organization_id, user_id)
   ON public.organization_memberships TO bizflow_draft_input_owner;
 

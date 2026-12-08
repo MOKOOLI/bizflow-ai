@@ -186,6 +186,12 @@ BEGIN
   END;
 
   BEGIN
+    PERFORM 1 FROM organization_memberships;
+    RAISE EXCEPTION 'draft-input login unexpectedly read organization memberships directly';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  BEGIN
     PERFORM email_normalized FROM customers;
     RAISE EXCEPTION 'draft-input role unexpectedly read customer email';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
@@ -198,15 +204,18 @@ BEGIN
   );
   IF n <> 0 THEN RAISE EXCEPTION 'stale lease unexpectedly returned draft input'; END IF;
 
-  BEGIN
-    PERFORM * FROM public.get_worker_recovery_draft_input(
-      '20000000-0000-4000-8000-000000000002',
-      '80000000-0000-4000-8000-000000000002',
-      'd0000000-0000-4000-8000-000000000002'
-    );
-    RAISE EXCEPTION 'cross-tenant draft input unexpectedly succeeded';
-  EXCEPTION WHEN insufficient_privilege THEN NULL;
-  END;
+  -- A valid caller-controlled GUC for Tenant B must still be denied:
+  -- the immutable session_user is mapped only to Tenant A in the private registry.
+  PERFORM set_config('app.organization_id',
+    '20000000-0000-4000-8000-000000000002', false);
+  SELECT count(*) INTO n FROM public.get_worker_recovery_draft_input(
+    '20000000-0000-4000-8000-000000000002',
+    '80000000-0000-4000-8000-000000000002',
+    'd0000000-0000-4000-8000-000000000002'
+  );
+  IF n <> 0 THEN RAISE EXCEPTION 'database-side tenant allowlist was bypassed'; END IF;
+  PERFORM set_config('app.organization_id',
+    '20000000-0000-4000-8000-000000000001', false);
 END $draft_input$;
 RESET SESSION AUTHORIZATION;
 
