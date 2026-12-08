@@ -46,6 +46,7 @@ export async function POST(
       const execution = await client.query(
         `SELECT id FROM workflow_executions
          WHERE organization_id = $1 AND id = $2
+           AND step_key = 'prepare_recovery_draft'
            AND status = 'running' AND lease_token = $3
            AND lease_expires_at > now()
          FOR UPDATE`,
