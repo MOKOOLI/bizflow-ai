@@ -103,6 +103,7 @@ Also verify:
 - scope helper returns true only for the exact approved organization when evaluated through the database's intended security-definer path;
 - calling the projection without worker context fails with SQLSTATE 42501;
 - invalid organization, execution, lease token, stale lease, and unapproved workflow return no eligible row.
+- a second tenant with a fully valid, unexpired execution lease and matching running step still returns no row when its organization is absent from the capability login's database allowlist; this verifies that the restrictive RLS fence cannot be bypassed by legacy permissive worker policies.
 
 Do not grant the capability login access to `worker_private.worker_draft_input_scope_allows` or to the allowlist table to make a test pass. The projection's SECURITY DEFINER owner and RLS policy are responsible for the internal helper call.
 
