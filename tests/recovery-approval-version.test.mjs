@@ -66,13 +66,14 @@ test("migration backfills only matching drafts and cancels unverifiable pending 
 });
 
 test("approval and suppression serialize on customer then opportunity locks", () => {
-  const customerLock = actions.indexOf("SELECT id FROM customers WHERE id = $1 AND organization_id = $2 LIMIT 1 FOR UPDATE");
-  const opportunityLock = actions.indexOf("LIMIT 1 FOR UPDATE");
+  const approvalCustomerLock = actions.indexOf("SELECT marketing_consent, email_normalized FROM customers");
+  const approvalOpportunityLock = actions.indexOf("SELECT status, draft_message, draft_version");
   const approvalUpdate = actions.indexOf("UPDATE approval_requests");
-  const suppressionCustomerLock = actions.indexOf("SELECT id FROM customers WHERE id = $1 AND organization_id = $2 LIMIT 1 FOR UPDATE", customerLock + 1);
+  const suppressionCustomerLock = actions.indexOf("SELECT id FROM customers WHERE id = $1 AND organization_id = $2 LIMIT 1 FOR UPDATE");
   const suppressionOpportunityUpdate = actions.indexOf("UPDATE revenue_opportunities", suppressionCustomerLock);
-  assert.ok(customerLock >= 0 && opportunityLock > customerLock);
-  assert.ok(approvalUpdate > opportunityLock);
+  assert.ok(approvalCustomerLock >= 0 && approvalOpportunityLock > approvalCustomerLock);
+  assert.match(actions.slice(approvalOpportunityLock, approvalUpdate), /LIMIT 1 FOR UPDATE/);
+  assert.ok(approvalUpdate > approvalOpportunityLock);
   assert.ok(suppressionCustomerLock >= 0);
   assert.ok(suppressionOpportunityUpdate > suppressionCustomerLock);
   assert.match(actions, /WHERE id = \\$4 AND organization_id = \\$5 AND status = 'pending'/);
