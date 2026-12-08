@@ -11,14 +11,19 @@ const migration = readFileSync(
   "utf8"
 );
 const db = readFileSync(new URL("../src/lib/db.ts", import.meta.url), "utf8");
+const auth = readFileSync(new URL("../src/lib/worker-auth.ts", import.meta.url), "utf8");
 
-test("worker claim is secret-gated and validates tenant identity", () => {
-  assert.match(route, /BIZFLOW_WORKER_SECRET/);
-  assert.match(route, /timingSafeEqual/);
-  assert.match(route, /configuredSecret\.length < 32/);
-  assert.match(route, /UUID_PATTERN\.test\(organizationId\)/);
+test("worker claim delegates secret authentication and tenant identity validation to shared helpers", () => {
+  assert.match(route, /getWorkerAuthorizationStatus\(request\)/);
+  assert.match(route, /getWorkerOrganizationScopeStatus\(organizationId\)/);
+  assert.match(route, /isWorkerUuid\(organizationId\)/);
   assert.match(route, /status: 401/);
   assert.match(route, /status: 503/);
+  assert.match(route, /status: 403/);
+  assert.match(auth, /BIZFLOW_WORKER_SECRET/);
+  assert.match(auth, /timingSafeEqual/);
+  assert.match(auth, /configuredSecret.length < 32/);
+  assert.match(auth, /BIZFLOW_WORKER_ALLOWED_ORGANIZATIONS/);
 });
 
 test("worker claims are tenant-scoped, atomic, bounded, and recover expired leases", () => {
@@ -43,13 +48,10 @@ test("worker lease schema adds bounded retries and claim indexes without changin
   assert.match(db, /export async function withWorker/);
 });
 
-
 test("worker claim requires an explicit, valid organization allowlist", () => {
-  const auth = readFileSync(new URL("../src/lib/worker-auth.ts", import.meta.url), "utf8");
   assert.match(route, /getWorkerOrganizationScopeStatus\(organizationId\)/);
   assert.match(route, /status: 403/);
   assert.match(route, /status: 503/);
-  assert.match(auth, /BIZFLOW_WORKER_ALLOWED_ORGANIZATIONS/);
   assert.match(auth, /configured\.split\(","\)/);
   assert.match(auth, /allowedOrganizations\.some\(\(value\) => !isWorkerUuid\(value\)\)/);
   assert.match(auth, /"forbidden"/);
