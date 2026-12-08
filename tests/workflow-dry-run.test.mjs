@@ -46,6 +46,24 @@ test("pure plan compiler preserves the human approval gate", () => {
   assert.equal(plan.steps[1].disposition, "requires_human_approval");
 });
 
+test("planner blocks approval states before draft preparation succeeds", () => {
+  for (const approvalStatus of ["running", "waiting_approval", "succeeded"]) {
+    const report = buildWorkflowDryRunReport(input({
+      executionStatus: approvalStatus === "waiting_approval" ? "waiting_approval" : "running",
+      steps: [
+        step("prepare_recovery_draft", "pending"),
+        step("request_human_approval", approvalStatus, approvalStatus === "succeeded" ? 1 : 0)
+      ]
+    }));
+    assert.equal(report.valid, false, approvalStatus);
+    assert.equal(report.decision, "blocked", approvalStatus);
+    assert.ok(
+      report.blockers.some((item) => item.includes("before draft preparation succeeds")),
+      approvalStatus
+    );
+  }
+});
+
 test("pure plan compiler identifies an approval step already running without bypassing the gate", () => {
   const plan = compileWorkflowPlan(input({
     steps: [step("prepare_recovery_draft", "succeeded"), step("request_human_approval", "running", 1)]
