@@ -1,39 +1,28 @@
-import { createHash, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { withWorker } from "@/lib/db";
-import { getWorkerOrganizationScopeStatus } from "@/lib/worker-auth";
+import {
+  getWorkerAuthorizationStatus,
+  getWorkerOrganizationScopeStatus,
+  isWorkerUuid
+} from "@/lib/worker-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-function isAuthorized(request: NextRequest): boolean {
-  const configuredSecret = process.env.BIZFLOW_WORKER_SECRET;
-  const authorization = request.headers.get("authorization") ?? "";
-  if (!configuredSecret || configuredSecret.length < 32 || !authorization.startsWith("Bearer ")) {
-    return false;
-  }
-
-  const suppliedSecret = authorization.slice(7);
-  const expectedDigest = createHash("sha256").update(configuredSecret).digest();
-  const suppliedDigest = createHash("sha256").update(suppliedSecret).digest();
-  return timingSafeEqual(expectedDigest, suppliedDigest);
-}
 
 export async function POST(
   request: NextRequest,
   context: { params: Promise<{ organizationId: string }> }
 ) {
-  if (!process.env.BIZFLOW_WORKER_SECRET) {
+  const authorization = getWorkerAuthorizationStatus(request);
+  if (authorization === "not_configured") {
     return NextResponse.json({ error: "Worker is not configured" }, { status: 503 });
   }
-  if (!isAuthorized(request)) {
+  if (authorization !== "authorized") {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const { organizationId } = await context.params;
-  if (!UUID_PATTERN.test(organizationId)) {
+  if (!isWorkerUuid(organizationId)) {
     return NextResponse.json({ error: "Invalid organization" }, { status: 400 });
   }
 
