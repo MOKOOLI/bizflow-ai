@@ -11,6 +11,9 @@ $GLOBALS['bizflow_test_options'] = array();
 $GLOBALS['bizflow_test_settings_errors'] = array();
 $GLOBALS['bizflow_test_hooks'] = array();
 
+function __($text, $domain = null) {
+    return $text;
+}
 function add_action($hook, $callback, $priority = 10, $accepted_args = 1) {
     $GLOBALS['bizflow_test_hooks'][] = array($hook, $callback, $priority, $accepted_args);
 }
