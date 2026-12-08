@@ -1,0 +1,29 @@
+<?php
+/**
+ * Verify the storefront HTTP request created a real WooCommerce session/cart
+ * capture, then remove the synthetic record, scheduled event, and product.
+ */
+if (!defined('ABSPATH') || !class_exists('WooCommerce') || !class_exists('BizFlow_WooCommerce_Abandonment')) {
+    throw new RuntimeException('WordPress, WooCommerce, and BizFlow adapter are required.');
+}
+global $wpdb;
+$table = $wpdb->prefix . 'bizflow_abandoned_checkouts';
+$row = $wpdb->get_row(
+    "SELECT session_hash, checkout_id, cart_hash, total FROM {$table} ORDER BY id DESC LIMIT 1",
+    ARRAY_A
+);
+if (!$row || strpos($row['checkout_id'], 'wc_') !== 0 || !$row['cart_hash'] || (float) $row['total'] <= 0) {
+    throw new RuntimeException('Storefront HTTP add-to-cart did not persist a valid checkout record.');
+}
+$args = array($row['session_hash']);
+if (!wp_next_scheduled(BizFlow_WooCommerce_Abandonment::CRON_HOOK, $args)) {
+    throw new RuntimeException('Storefront HTTP cart capture did not schedule abandonment processing.');
+}
+echo "PASS: storefront HTTP request persisted a checkout record and scheduled processing.\n";
+$wpdb->delete($table, array('session_hash' => $row['session_hash']), array('%s'));
+wp_clear_scheduled_hook(BizFlow_WooCommerce_Abandonment::CRON_HOOK, $args);
+$product = get_page_by_path('bizflow-runtime-http-fixture', OBJECT, 'product');
+if ($product) {
+    wp_delete_post($product->ID, true);
+}
+delete_option(BizFlow_WooCommerce_Abandonment::OPTION);
