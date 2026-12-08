@@ -76,6 +76,6 @@ test("approval and suppression serialize on customer then opportunity locks", ()
   assert.ok(approvalUpdate > approvalOpportunityLock);
   assert.ok(suppressionCustomerLock >= 0);
   assert.ok(suppressionOpportunityUpdate > suppressionCustomerLock);
-  assert.match(actions, /WHERE id = \\$4 AND organization_id = \\$5 AND status = 'pending'/);
-  assert.match(actions, /draft_version = draft_version \\+ 1/);
+  assert.ok(actions.includes("WHERE id = $4 AND organization_id = $5 AND status = 'pending'"));
+  assert.ok(actions.includes("draft_version = draft_version + 1"));
 });
