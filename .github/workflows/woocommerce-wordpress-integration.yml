@@ -2,7 +2,6 @@ name: WooCommerce WordPress integration
 
 on:
   pull_request:
-    branches: [main]
     paths:
       - ".wp-env.json"
       - "integrations/woocommerce-bizflow-abandonment/**"
