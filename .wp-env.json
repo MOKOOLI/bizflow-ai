@@ -1,0 +1,11 @@
+{
+  "core": "WordPress/WordPress#latest",
+  "plugins": [
+    "https://downloads.wordpress.org/plugin/woocommerce.latest-stable.zip",
+    "./integrations/woocommerce-bizflow-abandonment"
+  ],
+  "config": {
+    "WP_DEBUG": true,
+    "WP_ENVIRONMENT_TYPE": "local"
+  }
+}
