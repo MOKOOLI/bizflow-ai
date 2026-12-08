@@ -154,13 +154,25 @@ async function main() {
       throw new Error(`WooCommerce cart page returned HTTP ${cartResponse?.status() ?? "no response"}.`);
     }
 
-    const cartText = (await page.locator("body").innerText()).toLowerCase();
-    if (!cartText.includes("bizflow runtime browser fixture")) {
-      throw new Error(`WooCommerce received the add request but the shopper cart did not show the fixture: ${JSON.stringify({
+    // The active block theme may not render classic .cart_item markup.
+    // Verify the shopper's persisted cart through WooCommerce Store API instead
+    // of relying on theme-specific page text.
+    const storeCart = await page.evaluate(async () => {
+      const response = await fetch("/wp-json/wc/store/v1/cart", { credentials: "same-origin" });
+      const body = await response.json().catch(() => null);
+      return { status: response.status, body };
+    });
+    const cartItems = storeCart.body?.items || [];
+    const fixtureInCart = cartItems.some((item) =>
+      Number(item.product_id) === Number(productId) ||
+      item.name?.toLowerCase() === productTitle.toLowerCase()
+    );
+    if (!storeCart.body || !fixtureInCart) {
+      throw new Error(`WooCommerce received the native add request but Store API did not confirm the fixture in the shopper cart: ${JSON.stringify({
         requestDiagnostics,
-        addRequestUrl: addResponse.url(),
+        storeCartStatus: storeCart.status,
+        cartItems: cartItems.map(({ product_id, name, quantity }) => ({ product_id, name, quantity })),
         cartUrl: page.url(),
-        cartText: cartText.slice(0, 900),
         browserErrors,
       })}`);
     }
