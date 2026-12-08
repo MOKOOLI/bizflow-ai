@@ -8,7 +8,7 @@ import { chromium } from "playwright";
 const base = (process.env.WP_ENV_TESTS_URL || "http://localhost:8888").replace(/\/$/, "");
 const productId = process.env.BIZFLOW_FIXTURE_PRODUCT_ID;
 const productUrl = process.env.BIZFLOW_FIXTURE_PRODUCT_URL;
-const productTitle = process.env.BIZFLOW_FIXTURE_PRODUCT_TITLE || productTitle;
+const productTitle = process.env.BIZFLOW_FIXTURE_PRODUCT_TITLE || "BizFlow Runtime Browser Fixture";
 
 async function main() {
   if (!/^\d+$/.test(productId || "") || !productUrl) {
@@ -96,7 +96,7 @@ async function main() {
     }
 
     const cartText = (await page.locator("body").innerText()).toLowerCase();
-    if (!cartText.includes("bizflow runtime http fixture")) {
+    if (!cartText.includes("bizflow runtime browser fixture")) {
       throw new Error(`WooCommerce received the add request but the shopper cart did not show the fixture: ${JSON.stringify({
         addRequestUrl: addResponse.url(),
         cartUrl: page.url(),
