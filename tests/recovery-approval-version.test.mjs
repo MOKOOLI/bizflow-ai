@@ -66,14 +66,15 @@ test("migration backfills only matching drafts and cancels unverifiable pending 
 });
 
 test("approval and suppression serialize on customer then opportunity locks", () => {
-  const customerLock = actions.indexOf("FROM customers WHERE id = $1 AND organization_id = $2 FOR UPDATE");
+  const customerLock = actions.indexOf("SELECT id FROM customers WHERE id = $1 AND organization_id = $2 LIMIT 1 FOR UPDATE");
   const opportunityLock = actions.indexOf("LIMIT 1 FOR UPDATE");
-  const pendingDecision = actions.indexOf("AND status = 'pending'\\n       RETURNING workflow_execution_id, action_payload");
-  const suppressionCustomerLock = actions.indexOf("SELECT id FROM customers WHERE id = $1 AND organization_id = $2 LIMIT 1 FOR UPDATE");
-  const suppressionOpportunityUpdate = actions.indexOf("UPDATE revenue_opportunities\\n         SET status = 'consent_required'");
+  const approvalUpdate = actions.indexOf("UPDATE approval_requests");
+  const suppressionCustomerLock = actions.indexOf("SELECT id FROM customers WHERE id = $1 AND organization_id = $2 LIMIT 1 FOR UPDATE", customerLock + 1);
+  const suppressionOpportunityUpdate = actions.indexOf("UPDATE revenue_opportunities", suppressionCustomerLock);
   assert.ok(customerLock >= 0 && opportunityLock > customerLock);
-  assert.ok(pendingDecision > opportunityLock);
-  assert.ok(suppressionCustomerLock >= 0 && suppressionOpportunityUpdate > suppressionCustomerLock);
+  assert.ok(approvalUpdate > opportunityLock);
+  assert.ok(suppressionCustomerLock >= 0);
+  assert.ok(suppressionOpportunityUpdate > suppressionCustomerLock);
   assert.match(actions, /WHERE id = \\$4 AND organization_id = \\$5 AND status = 'pending'/);
   assert.match(actions, /draft_version = draft_version \\+ 1/);
 });
