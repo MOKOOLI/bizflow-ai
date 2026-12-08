@@ -17,6 +17,8 @@ async function main() {
   const browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
   const context = await browser.newContext();
   const page = await context.newPage();
+  const browserErrors = [];
+  page.on("pageerror", (error) => browserErrors.push(error.message));
 
   try {
     const response = await page.goto(productUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
@@ -24,8 +26,7 @@ async function main() {
       throw new Error(`Product page returned HTTP ${response?.status() ?? "no response"}.`);
     }
 
-    // Classic WooCommerce templates use .product_title; block themes can render
-    // the product title as a normal H1 instead. Target the visible H1 by text.
+    // Classic templates and block themes render the product title differently.
     const title = page.locator("h1").filter({ hasText: "BizFlow Runtime HTTP Fixture" }).first();
     try {
       await title.waitFor({ state: "visible", timeout: 15000 });
@@ -33,7 +34,6 @@ async function main() {
       const diagnostics = await page.evaluate(() => ({
         url: location.href,
         documentTitle: document.title,
-        productTitle: document.querySelector("h1")?.textContent?.trim() || null,
         headings: [...document.querySelectorAll("h1")].map((node) => node.textContent?.trim()),
         bodyText: document.body.innerText.slice(0, 600),
       }));
@@ -47,11 +47,37 @@ async function main() {
 
     const addButton = page.locator("form.cart button.single_add_to_cart_button").first();
     await addButton.waitFor({ state: "visible", timeout: 15000 });
-    await addButton.click();
 
-    // Storefront themes expose add-to-cart feedback differently. Verify the
-    // shopper-visible result against the actual cart instead of depending on
-    // the classic .woocommerce-message markup.
+    // Observe the actual storefront request before clicking. WooCommerce may
+    // use AJAX or a classic form navigation depending on the active theme.
+    const addRequest = page.waitForResponse((candidate) => {
+      const url = candidate.url();
+      return url.includes("wc-ajax=add_to_cart") ||
+        new RegExp(`[?&]add-to-cart=${productId}(?:&|$)`).test(url);
+    }, { timeout: 15000 }).catch(() => null);
+
+    await addButton.click();
+    const addResponse = await addRequest;
+    if (!addResponse) {
+      const diagnostics = await page.evaluate(() => ({
+        url: location.href,
+        buttonText: document.querySelector("form.cart button.single_add_to_cart_button")?.textContent?.trim(),
+        formAction: document.querySelector("form.cart")?.getAttribute("action"),
+        bodyText: document.body.innerText.slice(0, 500),
+      }));
+      throw new Error(`Native Add to cart click produced no WooCommerce add request: ${JSON.stringify({ diagnostics, browserErrors })}`);
+    }
+    if (!addResponse.ok()) {
+      throw new Error(`WooCommerce add-to-cart request returned HTTP ${addResponse.status()} at ${addResponse.url()}.`);
+    }
+
+    if (addResponse.url().includes("wc-ajax=add_to_cart")) {
+      const payload = await addResponse.json();
+      if (payload.error || !payload.cart_hash || !payload.fragments) {
+        throw new Error(`WooCommerce AJAX add-to-cart did not confirm the product: ${JSON.stringify(payload)}`);
+      }
+    }
+
     const cartUrl = new URL("/cart/", base).toString();
     const cartResponse = await page.goto(cartUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
     if (!cartResponse?.ok()) {
@@ -60,7 +86,12 @@ async function main() {
 
     const cartText = (await page.locator("body").innerText()).toLowerCase();
     if (!cartText.includes("bizflow runtime http fixture")) {
-      throw new Error(`Added product was not present in the shopper cart: ${cartText.slice(0, 900)}`);
+      throw new Error(`WooCommerce received the add request but the shopper cart did not show the fixture: ${JSON.stringify({
+        addRequestUrl: addResponse.url(),
+        cartUrl: page.url(),
+        cartText: cartText.slice(0, 900),
+        browserErrors,
+      })}`);
     }
 
     const cookies = await context.cookies(base);
@@ -70,7 +101,8 @@ async function main() {
     }
 
     console.log("PASS: Chromium rendered the disposable WooCommerce product page.");
-    console.log("PASS: A shopper clicked the native single-product Add to cart control.");
+    console.log("PASS: Shopper clicked the native single-product Add to cart control.");
+    console.log("PASS: WooCommerce processed the browser add-to-cart request.");
     console.log("PASS: WooCommerce cart contains the product added through the native storefront control.");
     console.log("PASS: Browser received a WooCommerce customer session cookie.");
   } finally {
