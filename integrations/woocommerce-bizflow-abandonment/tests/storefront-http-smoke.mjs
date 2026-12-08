@@ -4,6 +4,8 @@
  * This is an HTTP lifecycle test, not a full browser automation test.
  */
 const base = (process.env.WP_ENV_TESTS_URL || "http://localhost:8888").replace(/\/$/, "");
+const productId = process.env.BIZFLOW_FIXTURE_PRODUCT_ID;
+const productUrl = process.env.BIZFLOW_FIXTURE_PRODUCT_URL;
 const cookies = new Map();
 
 function absorbCookies(response) {
@@ -19,16 +21,19 @@ function cookieHeader() {
 }
 
 async function main() {
-  const productResponse = await fetch(`${base}/product/bizflow-runtime-http-fixture/`, {
+  if (!/^\d+$/.test(productId || "") || !productUrl) {
+    throw new Error("Fixture product ID and URL must be supplied by the isolated WordPress test setup.");
+  }
+  const productResponse = await fetch(productUrl, {
     redirect: "follow",
     signal: AbortSignal.timeout(20_000),
   });
   absorbCookies(productResponse);
   if (!productResponse.ok) throw new Error(`Storefront product page returned HTTP ${productResponse.status}`);
   const html = await productResponse.text();
-  const match = html.match(/data-product_id=["'](\d+)["']/) || html.match(/name=["']add-to-cart["'] value=["'](\d+)["']/);
-  if (!match) throw new Error("Could not locate the fixture product ID in storefront HTML.");
-  const productId = match[1];
+  if (!html.includes("BizFlow Runtime HTTP Fixture")) {
+    throw new Error("Storefront response did not render the disposable fixture product.");
+  }
 
   const addResponse = await fetch(`${base}/?wc-ajax=add_to_cart`, {
     method: "POST",
@@ -48,7 +53,7 @@ async function main() {
   }
   const hasSession = [...cookies.keys()].some((name) => name.startsWith("wp_woocommerce_session_"));
   if (!hasSession) throw new Error("WooCommerce did not issue a customer session cookie.");
-  console.log("PASS: storefront product page loaded over HTTP.");
+  console.log("PASS: storefront product page rendered the disposable fixture over HTTP.");
   console.log("PASS: WooCommerce AJAX add-to-cart returned a cart hash and fragments.");
   console.log("PASS: WooCommerce customer session cookie was issued.");
 }
