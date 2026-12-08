@@ -64,3 +64,16 @@ test("migration backfills only matching drafts and cancels unverifiable pending 
   assert.match(migration, /CREATE OR REPLACE FUNCTION public\.enforce_recovery_draft_version/);
   assert.match(migration, /NEW\.draft_version <> OLD\.draft_version \+ 1/);
 });
+
+test("approval and suppression serialize on customer then opportunity locks", () => {
+  const customerLock = actions.indexOf("FROM customers WHERE id = $1 AND organization_id = $2 FOR UPDATE");
+  const opportunityLock = actions.indexOf("LIMIT 1 FOR UPDATE");
+  const pendingDecision = actions.indexOf("AND status = 'pending'\\n       RETURNING workflow_execution_id, action_payload");
+  const suppressionCustomerLock = actions.indexOf("SELECT id FROM customers WHERE id = $1 AND organization_id = $2 LIMIT 1 FOR UPDATE");
+  const suppressionOpportunityUpdate = actions.indexOf("UPDATE revenue_opportunities\\n         SET status = 'consent_required'");
+  assert.ok(customerLock >= 0 && opportunityLock > customerLock);
+  assert.ok(pendingDecision > opportunityLock);
+  assert.ok(suppressionCustomerLock >= 0 && suppressionOpportunityUpdate > suppressionCustomerLock);
+  assert.match(actions, /WHERE id = \\$4 AND organization_id = \\$5 AND status = 'pending'/);
+  assert.match(actions, /draft_version = draft_version \\+ 1/);
+});
