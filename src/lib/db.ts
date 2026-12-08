@@ -115,28 +115,6 @@ export async function withWorker<T>(
 ): Promise<T> {
   const client = await getPool().connect();
   try {
-    const identity = await client.query<{
-      session_user: string;
-      rolcanlogin: boolean;
-      rolsuper: boolean;
-      rolcreatedb: boolean;
-      rolcreaterole: boolean;
-      rolinherit: boolean;
-      rolbypassrls: boolean;
-      has_memberships: boolean;
-    }>(
-      "SELECT session_user, role.rolcanlogin, role.rolsuper, role.rolcreatedb, " +
-      "role.rolcreaterole, role.rolinherit, role.rolbypassrls, " +
-      "EXISTS (SELECT 1 FROM pg_auth_members membership WHERE membership.member = role.oid) AS has_memberships " +
-      "FROM pg_roles role WHERE role.rolname = session_user"
-    );
-    const role = identity.rows[0];
-    if (identity.rowCount !== 1 || role.session_user !== "bizflow_draft_input" ||
-        !role.rolcanlogin || role.rolsuper || role.rolcreatedb || role.rolcreaterole ||
-        role.rolinherit || role.rolbypassrls || role.has_memberships) {
-      throw new Error("Draft-input database connection is not using the isolated least-privilege role");
-    }
-
     await client.query("BEGIN");
     await client.query("SELECT set_config('app.organization_id', $1, true)", [organizationId]);
     await client.query("SELECT set_config('app.worker', 'true', true)");
@@ -151,38 +129,34 @@ export async function withWorker<T>(
   }
 }
 
-
-/**
- * Run the read-only recovery projection using a separate database login.
- * This credential must be a dedicated bizflow_draft_input role whose
- * database-side organization scope is maintained in worker_private.
- */
-function getDraftInputPool() {
-  const connectionString = process.env.BIZFLOW_DRAFT_INPUT_DATABASE_URL;
-  if (!connectionString) {
-    throw new Error("BIZFLOW_DRAFT_INPUT_DATABASE_URL is not configured");
-  }
-  if (!globalForDb.bizflowDraftInputPool) {
-    globalForDb.bizflowDraftInputPool = new Pool({
-      connectionString,
-      max: 2,
-      idleTimeoutMillis: 10_000,
-      connectionTimeoutMillis: 10_000
-    });
-  }
-  return globalForDb.bizflowDraftInputPool;
-}
-
-export function isDraftInputCapabilityConfigured(): boolean {
-  return Boolean(process.env.BIZFLOW_DRAFT_INPUT_DATABASE_URL);
-}
-
 export async function withDraftInputCapability<T>(
   organizationId: string,
   work: (client: PoolClient) => Promise<T>
 ): Promise<T> {
   const client = await getDraftInputPool().connect();
   try {
+    const identity = await client.query<{
+      session_user: string;
+      rolcanlogin: boolean;
+      rolsuper: boolean;
+      rolcreatedb: boolean;
+      rolcreaterole: boolean;
+      rolinherit: boolean;
+      rolbypassrls: boolean;
+      has_memberships: boolean;
+    }>(
+      "SELECT session_user, r.rolcanlogin, r.rolsuper, r.rolcreatedb, " +
+      "r.rolcreaterole, r.rolinherit, r.rolbypassrls, " +
+      "EXISTS (SELECT 1 FROM pg_auth_members membership WHERE membership.member = r.oid) AS has_memberships " +
+      "FROM pg_roles r WHERE r.rolname = session_user"
+    );
+    const role = identity.rows[0];
+    if (identity.rowCount !== 1 || role.session_user !== "bizflow_draft_input" ||
+        !role.rolcanlogin || role.rolsuper || role.rolcreatedb || role.rolcreaterole ||
+        role.rolinherit || role.rolbypassrls || role.has_memberships) {
+      throw new Error("Draft-input database connection is not using the isolated least-privilege role");
+    }
+
     await client.query("BEGIN");
     await client.query("SELECT set_config('app.organization_id', $1, true)", [organizationId]);
     await client.query("SELECT set_config('app.worker', 'true', true)");
