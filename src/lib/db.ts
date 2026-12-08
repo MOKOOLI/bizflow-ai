@@ -129,6 +129,30 @@ export async function withWorker<T>(
   }
 }
 
+/**
+ * Dedicated connection for the read-only recovery projection. It must use
+ * the isolated bizflow_draft_input database login, never DATABASE_URL.
+ */
+function getDraftInputPool() {
+  const connectionString = process.env.BIZFLOW_DRAFT_INPUT_DATABASE_URL;
+  if (!connectionString) {
+    throw new Error("BIZFLOW_DRAFT_INPUT_DATABASE_URL is not configured");
+  }
+  if (!globalForDb.bizflowDraftInputPool) {
+    globalForDb.bizflowDraftInputPool = new Pool({
+      connectionString,
+      max: 2,
+      idleTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 10_000
+    });
+  }
+  return globalForDb.bizflowDraftInputPool;
+}
+
+export function isDraftInputCapabilityConfigured(): boolean {
+  return Boolean(process.env.BIZFLOW_DRAFT_INPUT_DATABASE_URL);
+}
+
 export async function withDraftInputCapability<T>(
   organizationId: string,
   work: (client: PoolClient) => Promise<T>
