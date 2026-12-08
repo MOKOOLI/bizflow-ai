@@ -88,3 +88,30 @@ END
 $draft_input_role_boundary$;
 
 RESET SESSION AUTHORIZATION;
+
+-- Verify the default-privilege guard also protects tables created after migration
+-- by the same owner role that owns production application tables.
+GRANT CREATE ON SCHEMA public TO bizflow_owner;
+SET ROLE bizflow_owner;
+CREATE TABLE public.__draft_input_future_table_probe (id integer);
+RESET ROLE;
+REVOKE CREATE ON SCHEMA public FROM bizflow_owner;
+
+SET SESSION AUTHORIZATION bizflow_draft_input;
+DO $future_table_privilege_boundary$
+BEGIN
+  IF has_table_privilege(session_user, 'public.__draft_input_future_table_probe', 'SELECT') THEN
+    RAISE EXCEPTION 'draft-input login inherited SELECT on a future owner-created table';
+  END IF;
+
+  BEGIN
+    PERFORM id FROM public.__draft_input_future_table_probe LIMIT 1;
+    RAISE EXCEPTION 'draft-input login unexpectedly read a future owner-created table';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END
+$future_table_privilege_boundary$;
+RESET SESSION AUTHORIZATION;
+
+DROP TABLE public.__draft_input_future_table_probe;
