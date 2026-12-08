@@ -34,10 +34,11 @@ The latest worker-related sequence is:
 6. `0020_worker_recovery_draft_input.sql` — narrowly scoped, read-only draft-input capability and its RLS policy.
 7. `0021_version_bound_recovery_approvals.sql` — immutable draft-version binding for human approvals.
 8. `0022_recovery_approval_step_ledger.sql` — durable ledger integration for recovery approvals.
+9. `0023_isolated_draft_input_capability.sql` — removes GUC-only draft-input access and requires a dedicated database login with a database-side organization scope.
 
 The sequence above is a summary of the latest worker/recovery-related migrations, not a substitute for checking the complete migration history and the exact filenames in the repository. Do not skip earlier migrations or apply a migration twice manually without checking its idempotency and current schema. Back up the database and test the complete sequence against a disposable database first.
 
-Worker RLS access is limited to the worker tables explicitly listed in the earlier migrations; membership-based application access is retained.
+Worker RLS access is limited to the worker tables explicitly listed in the earlier migrations; membership-based application access is retained. Migration 0023 additionally requires a separately provisioned `bizflow_draft_input` role before it can be applied. It creates a private role-to-organization scope table; the ordinary application connection cannot read or modify that table.
 
 ## Worker secret and deployment
 
@@ -46,7 +47,11 @@ Before deploying a worker:
 - Configure `BIZFLOW_WORKER_SECRET` only in the worker's trusted runtime and the protected application environment that validates requests.
 - Configure `BIZFLOW_WORKER_ALLOWED_ORGANIZATIONS` with an explicit comma-separated allowlist of organization UUIDs; missing or malformed scope must keep the worker unavailable.
 - Treat the shared secret as process authentication, not tenant identity: every holder can act within the configured allowlist. Use separate credentials and separately scoped deployments where worker-process isolation is required.
-- Before activation, move the draft-input capability behind a dedicated no-login database capability role or an equivalent isolated database credential; the current application database role is not full role isolation.
+- Provision `bizflow_draft_input` as a dedicated LOGIN role on the database connection used only for the draft-input projection. It must be `NOSUPERUSER`, `NOCREATEDB`, `NOCREATEROLE`, `NOINHERIT`, and `NOBYPASSRLS`; do not grant it membership in the application or worker database roles.
+- Configure `BIZFLOW_DRAFT_INPUT_DATABASE_URL` only in the trusted server runtime. It must authenticate as `bizflow_draft_input`, not reuse `DATABASE_URL`.
+- After migration 0023, have the database operator insert one `worker_private.draft_input_role_scopes` row for each explicitly approved organization UUID and the exact authenticated login role name. Keep this database-side scope aligned with `BIZFLOW_WORKER_ALLOWED_ORGANIZATIONS`; the API allowlist and database allowlist are independent checks.
+- The capability role receives column-level SELECT only for the minimal projection inputs; it receives no writes, no customer contact columns, and no access to orders, approvals, or audit logs. The database policy checks `session_user`, which a caller cannot change with a session setting.
+- Migration 0023 intentionally fails if the dedicated role has not been provisioned first. Provision it in a controlled database-owner session; do not create or alter production roles from the application runtime.
 - Never put the secret in browser code, source control, logs, query strings, or customer-visible settings.
 - Define a rotation procedure and rotate immediately if exposure is suspected.
 - Keep the worker disabled until the database migrations and environment configuration have been independently verified.
@@ -58,6 +63,7 @@ Do not enable real execution until all of these are implemented and tested:
 - Expand the strict, versioned workflow-definition schema only through reviewed schema versions.
 - Keep the explicit action allowlist narrow; unknown action types must fail closed. The current validator accepts draft preparation and human-approval steps only; the worker state endpoints do not execute them.
 - PostgreSQL integration tests with RLS enabled, including cross-tenant denial and concurrent transition tests.
+- Verify the draft-input login is separate from `DATABASE_URL`, has no elevated role attributes or role memberships, and is mapped only to the approved organizations in `worker_private.draft_input_role_scopes`.
 - Approval state revalidation immediately before any consequential action.
 - Fresh consent and suppression checks immediately before any customer contact.
 - Provider-specific rate limits, timeouts, retries, and idempotency support.
@@ -78,7 +84,8 @@ After an approved deployment, verify in a non-production tenant first:
 5. A step cannot be started twice by the same lease or beyond its attempt limit.
 6. The approval step cannot start before draft preparation succeeds.
 7. An execution cannot complete while a step is missing or unfinished.
-8. The worker context cannot read customers, commerce events, approval requests, or audit logs.
-9. No outbound provider call is made during this verification.
+8. The ordinary worker context cannot read customers, commerce events, approval requests, or audit logs; the isolated draft-input login can read only its explicitly granted projection columns for database-mapped organizations.
+9. The draft-input login cannot read customer email, phone, name, commerce-order, approval, or audit data, and cannot access an organization absent from the database-side scope table.
+10. No outbound provider call is made during this verification.
 
 Production rollout requires explicit operator approval. Repository changes alone do not mean production is migrated or the worker is running.
