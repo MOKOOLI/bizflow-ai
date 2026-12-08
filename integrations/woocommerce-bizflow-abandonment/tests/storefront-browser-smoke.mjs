@@ -20,7 +20,14 @@ async function main() {
   const page = await context.newPage();
   await page.setExtraHTTPHeaders({ "Cache-Control": "no-cache, no-store, max-age=0", Pragma: "no-cache" });
   const browserErrors = [];
+  const observedRequests = [];
   page.on("pageerror", (error) => browserErrors.push(error.message));
+  page.on("request", (request) => observedRequests.push({
+    method: request.method(),
+    url: request.url(),
+    postData: request.postData(),
+    resourceType: request.resourceType(),
+  }));
 
   try {
     const response = await page.goto(productUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
@@ -88,8 +95,9 @@ async function main() {
         formAction: document.querySelector("form.cart")?.getAttribute("action"),
         bodyText: document.body.innerText.slice(0, 500),
         cartNotice: document.querySelector(".woocommerce-message")?.textContent?.trim() || null,
+        forms: [...document.forms].map((form) => ({ action: form.action, method: form.method, fields: [...new FormData(form).entries()] })),
       }));
-      throw new Error(`Native Add to cart click produced no WooCommerce add request: ${JSON.stringify({ diagnostics, browserErrors })}`);
+      throw new Error(`Native Add to cart click produced no WooCommerce add request: ${JSON.stringify({ diagnostics, browserErrors, observedRequests: observedRequests.slice(-40) })}`);
     }
     if (!addResponse.ok()) {
       throw new Error(`WooCommerce add-to-cart request returned HTTP ${addResponse.status()} at ${addResponse.url()}.`);
