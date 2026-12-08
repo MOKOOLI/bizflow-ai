@@ -1,0 +1,90 @@
+-- Run after tests/postgres-rls.integration.sql in the same ephemeral PostgreSQL database.
+-- Verify the isolated login cannot alter its operator-managed tenant allowlist
+-- or gain direct access to source tables, even though it can execute the projection.
+
+SET SESSION AUTHORIZATION bizflow_draft_input;
+
+DO $draft_input_role_boundary$
+DECLARE
+  role_record record;
+  table_name text;
+BEGIN
+  IF session_user <> 'bizflow_draft_input' THEN
+    RAISE EXCEPTION 'draft-input test is not running as the dedicated login';
+  END IF;
+
+  SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolinherit, rolbypassrls
+  INTO role_record
+  FROM pg_roles
+  WHERE rolname = session_user;
+
+  IF NOT FOUND OR NOT role_record.rolcanlogin OR role_record.rolsuper
+     OR role_record.rolcreatedb OR role_record.rolcreaterole
+     OR role_record.rolinherit OR role_record.rolbypassrls THEN
+    RAISE EXCEPTION 'draft-input login does not have the expected least-privilege attributes';
+  END IF;
+
+  IF pg_has_role(session_user, 'bizflow_draft_input_owner', 'MEMBER') THEN
+    RAISE EXCEPTION 'draft-input login can assume its function-owner role';
+  END IF;
+
+  IF has_schema_privilege(session_user, 'worker_private', 'USAGE') THEN
+    RAISE EXCEPTION 'draft-input login can access the private scope schema directly';
+  END IF;
+
+  IF NOT has_function_privilege(
+    session_user,
+    'public.get_worker_recovery_draft_input(uuid,uuid,uuid)',
+    'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'draft-input login cannot execute the approved projection';
+  END IF;
+
+  FOREACH table_name IN ARRAY ARRAY[
+    'workflows',
+    'workflow_executions',
+    'workflow_execution_steps',
+    'customers',
+    'commerce_events',
+    'revenue_opportunities',
+    'store_connections',
+    'customer_contact_suppressions',
+    'organization_memberships'
+  ]
+  LOOP
+    IF has_table_privilege(session_user, format('public.%I', table_name), 'SELECT')
+       OR has_table_privilege(session_user, format('public.%I', table_name), 'INSERT')
+       OR has_table_privilege(session_user, format('public.%I', table_name), 'UPDATE')
+       OR has_table_privilege(session_user, format('public.%I', table_name), 'DELETE') THEN
+      RAISE EXCEPTION 'draft-input login has direct table privileges on public.%', table_name;
+    END IF;
+  END LOOP;
+
+  BEGIN
+    INSERT INTO worker_private.draft_input_role_scopes (login_role, organization_id)
+    VALUES ('bizflow_draft_input', '20000000-0000-4000-8000-000000000002');
+    RAISE EXCEPTION 'draft-input login unexpectedly modified its tenant allowlist';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  BEGIN
+    UPDATE worker_private.draft_input_role_scopes
+    SET organization_id = '20000000-0000-4000-8000-000000000002'
+    WHERE login_role = 'bizflow_draft_input';
+    RAISE EXCEPTION 'draft-input login unexpectedly updated its tenant allowlist';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  BEGIN
+    DELETE FROM worker_private.draft_input_role_scopes
+    WHERE login_role = 'bizflow_draft_input';
+    RAISE EXCEPTION 'draft-input login unexpectedly deleted its tenant allowlist';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END
+$draft_input_role_boundary$;
+
+RESET SESSION AUTHORIZATION;
