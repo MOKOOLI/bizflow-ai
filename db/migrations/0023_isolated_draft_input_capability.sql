@@ -21,25 +21,42 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'bizflow_draft_input must not inherit membership in any other database role';
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'bizflow_draft_input_owner') THEN
+    RAISE EXCEPTION 'Create the NOLOGIN bizflow_draft_input_owner role before applying migration 0023';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_roles
+    WHERE rolname = 'bizflow_draft_input_owner'
+      AND (rolcanlogin OR rolsuper OR rolcreatedb OR rolcreaterole OR rolinherit OR rolbypassrls)
+  ) THEN
+    RAISE EXCEPTION 'bizflow_draft_input_owner must be NOLOGIN, non-superuser, NOINHERIT, and NOBYPASSRLS';
+  END IF;
 END
 $role_check$;
 
-CREATE SCHEMA IF NOT EXISTS worker_private;
+-- The private scope data and its SECURITY DEFINER helper are owned by a
+-- dedicated NOLOGIN role, not by the application or migration login.
+CREATE SCHEMA IF NOT EXISTS worker_private AUTHORIZATION bizflow_draft_input_owner;
+ALTER SCHEMA worker_private OWNER TO bizflow_draft_input_owner;
 REVOKE ALL ON SCHEMA worker_private FROM PUBLIC;
+GRANT USAGE ON SCHEMA worker_private TO bizflow_draft_input;
 GRANT USAGE ON SCHEMA public TO bizflow_draft_input;
 
+SET ROLE bizflow_draft_input_owner;
 CREATE TABLE IF NOT EXISTS worker_private.draft_input_role_scopes (
   login_role name NOT NULL,
   organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (login_role, organization_id)
 );
+ALTER TABLE worker_private.draft_input_role_scopes OWNER TO bizflow_draft_input_owner;
 REVOKE ALL ON worker_private.draft_input_role_scopes FROM PUBLIC, bizflow_draft_input;
 
 -- This helper is the only way the capability login can learn its database-side
 -- tenant scope. session_user is fixed at authentication and cannot be changed
 -- by SET ROLE or a caller-controlled GUC.
-CREATE OR REPLACE FUNCTION public.worker_draft_input_scope_allows(p_organization_id uuid)
+CREATE OR REPLACE FUNCTION worker_private.worker_draft_input_scope_allows(p_organization_id uuid)
 RETURNS boolean
 LANGUAGE sql
 STABLE
@@ -53,8 +70,9 @@ AS $scope$
       AND scope.organization_id = p_organization_id
   );
 $scope$;
-REVOKE ALL ON FUNCTION public.worker_draft_input_scope_allows(uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.worker_draft_input_scope_allows(uuid) TO bizflow_draft_input;
+REVOKE ALL ON FUNCTION worker_private.worker_draft_input_scope_allows(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION worker_private.worker_draft_input_scope_allows(uuid) TO bizflow_draft_input;
+RESET ROLE;
 
 -- Remove the earlier GUC-only capability. A process using the ordinary
 -- application connection can no longer turn this policy on by setting a flag.
@@ -83,7 +101,7 @@ BEGIN
       'CREATE POLICY draft_input_capability_scope ON public.%I FOR SELECT TO bizflow_draft_input USING (
         organization_id = nullif(current_setting(''app.organization_id'', true), '''')::uuid
         AND current_setting(''app.worker'', true) = ''true''
-        AND public.worker_draft_input_scope_allows(organization_id)
+        AND worker_private.worker_draft_input_scope_allows(organization_id)
       )',
       table_name
     );
