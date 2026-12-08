@@ -25,6 +25,23 @@ $product_id = $fixture->save();
 if (!$product_id) {
     throw new RuntimeException('Could not create HTTP fixture product.');
 }
+
+// Keep browser automation isolated from the HTTP test's cart/session lifecycle.
+$browser_slug = 'bizflow-runtime-browser-fixture';
+$browser_product = get_page_by_path($browser_slug, OBJECT, 'product');
+if ($browser_product) {
+    wp_delete_post($browser_product->ID, true);
+}
+$browser_fixture = new WC_Product_Simple();
+$browser_fixture->set_name('BizFlow Runtime Browser Fixture');
+$browser_fixture->set_slug($browser_slug);
+$browser_fixture->set_status('publish');
+$browser_fixture->set_regular_price('13.50');
+$browser_fixture->set_virtual(true);
+$browser_product_id = $browser_fixture->save();
+if (!$browser_product_id) {
+    throw new RuntimeException('Could not create browser fixture product.');
+}
 update_option(BizFlow_WooCommerce_Abandonment::OPTION, array(
     'enabled' => 'yes',
     'endpoint' => '',
