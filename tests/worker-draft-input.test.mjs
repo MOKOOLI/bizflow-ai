@@ -59,14 +59,15 @@ test("draft-input database capability is separately authenticated and database-t
   assert.match(db, /r\\.rolbypassrls/);
   assert.match(db, /has_memberships/);
   assert.match(db, /role\.session_user/);
-  assert.match(isolation, /CREATE SCHEMA IF NOT EXISTS worker_private/);
+  assert.match(isolation, /CREATE SCHEMA IF NOT EXISTS worker_private AUTHORIZATION bizflow_draft_input_owner/);
+  assert.match(isolation, /SET ROLE bizflow_draft_input_owner/);
   assert.match(isolation, /session_user/);
   assert.match(isolation, /rolsuper OR rolcreatedb OR rolcreaterole OR rolinherit OR rolbypassrls/);
   assert.match(isolation, /pg_auth_members/);
   assert.match(isolation, /worker_private\.draft_input_role_scopes/);
   assert.match(isolation, /SECURITY DEFINER/);
   assert.match(isolation, /SET search_path = pg_catalog, worker_private/);
-  assert.match(isolation, /GRANT EXECUTE ON FUNCTION public\.worker_draft_input_scope_allows\(uuid\) TO bizflow_draft_input/);
+  assert.match(isolation, /GRANT EXECUTE ON FUNCTION worker_private\\.worker_draft_input_scope_allows\(uuid\) TO bizflow_draft_input/);
   assert.match(isolation, /FOR SELECT TO bizflow_draft_input USING/);
   assert.match(isolation, /GRANT SELECT \(id, organization_id, marketing_consent\)/);
   assert.match(isolation, /REVOKE ALL ON[\s\S]*FROM bizflow_draft_input/);
