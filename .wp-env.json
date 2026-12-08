@@ -1,8 +1,9 @@
 {
   "core": "WordPress/WordPress#master",
-  "plugins": [
-    "./integrations/woocommerce-bizflow-abandonment"
-  ],
+  "plugins": [],
+  "mappings": {
+    "wp-content/plugins/bizflow-woocommerce-abandonment": "./integrations/woocommerce-bizflow-abandonment"
+  },
   "config": {
     "WP_DEBUG": true,
     "WP_ENVIRONMENT_TYPE": "local"
