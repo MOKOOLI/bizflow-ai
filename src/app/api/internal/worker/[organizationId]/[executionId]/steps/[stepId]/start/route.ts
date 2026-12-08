@@ -71,25 +71,16 @@ export async function POST(
       if (selected.rowCount !== 1) return { reason: "missing" as const };
 
       const step = selected.rows[0];
-      // Human approval is a control-plane decision, never a worker-executable step.
-      // Only the authenticated approval action may move waiting_approval to a terminal state.
+      // In workflow v1 the worker may execute only draft preparation.
+      // Human approval and unknown/future step types stay outside the worker plane.
       if (step.step_key === "request_human_approval") return { reason: "human_gate" as const };
+      if (step.step_key !== "prepare_recovery_draft") return { reason: "unsupported_step" as const };
       if (step.attempt_count >= step.max_attempts) return { reason: "exhausted" as const };
       if (!["pending", "failed", "running"].includes(step.status)) {
         return { reason: "transition" as const };
       }
       if (step.status === "running" && step.lease_token === body.lease_token) {
         return { reason: "already_running" as const };
-      }
-
-      if (step.step_key === "request_human_approval") {
-        const prerequisite = await client.query(
-          `SELECT 1 FROM workflow_execution_steps
-           WHERE organization_id = $1 AND workflow_execution_id = $2
-             AND step_key = 'prepare_recovery_draft' AND status = 'succeeded'`,
-          [organizationId, executionId]
-        );
-        if (prerequisite.rowCount !== 1) return { reason: "prerequisite" as const };
       }
 
       const started = await client.query(
