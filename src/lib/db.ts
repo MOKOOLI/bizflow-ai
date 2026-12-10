@@ -1,18 +1,53 @@
-import { Pool, type PoolClient } from "@neondatabase/serverless";
+import { Pool as NeonPool } from "@neondatabase/serverless";
+import { Pool as NodePostgresPool } from "pg";
 
-const globalForDb = globalThis as typeof globalThis & { bizflowPool?: Pool; bizflowDraftInputPool?: Pool };
+type QueryResult<T extends Record<string, unknown> = Record<string, unknown>> = {
+  rows: T[];
+  rowCount: number | null;
+};
+
+type PoolClient = {
+  query<T extends Record<string, unknown> = Record<string, unknown>>(
+    text: string,
+    values?: unknown[]
+  ): Promise<QueryResult<T>>;
+  release(): void;
+};
+
+type DbPool = {
+  query<T extends Record<string, unknown> = Record<string, unknown>>(
+    text: string,
+    values?: unknown[]
+  ): Promise<QueryResult<T>>;
+  connect(): Promise<PoolClient>;
+};
+
+const globalForDb = globalThis as typeof globalThis & {
+  bizflowPool?: DbPool;
+  bizflowDraftInputPool?: DbPool;
+};
+
+function createPool(connectionString: string, max: number): DbPool {
+  const options = {
+    connectionString,
+    max,
+    idleTimeoutMillis: 10_000,
+    connectionTimeoutMillis: 10_000
+  };
+  // Production keeps the Neon serverless driver by default. The standard
+  // node-postgres driver is opt-in for local PostgreSQL integration tests.
+  if (process.env.DATABASE_DRIVER === "pg") {
+    return new NodePostgresPool(options) as unknown as DbPool;
+  }
+  return new NeonPool(options) as unknown as DbPool;
+}
 
 function getPool() {
   if (!process.env.DATABASE_URL) {
     throw new Error("DATABASE_URL is not configured");
   }
   if (!globalForDb.bizflowPool) {
-    globalForDb.bizflowPool = new Pool({
-      connectionString: process.env.DATABASE_URL,
-      max: 5,
-      idleTimeoutMillis: 10_000,
-      connectionTimeoutMillis: 10_000
-    });
+    globalForDb.bizflowPool = createPool(process.env.DATABASE_URL, 5);
   }
   return globalForDb.bizflowPool;
 }
@@ -139,12 +174,7 @@ function getDraftInputPool() {
     throw new Error("BIZFLOW_DRAFT_INPUT_DATABASE_URL is not configured");
   }
   if (!globalForDb.bizflowDraftInputPool) {
-    globalForDb.bizflowDraftInputPool = new Pool({
-      connectionString,
-      max: 2,
-      idleTimeoutMillis: 10_000,
-      connectionTimeoutMillis: 10_000
-    });
+    globalForDb.bizflowDraftInputPool = createPool(connectionString, 2);
   }
   return globalForDb.bizflowDraftInputPool;
 }
