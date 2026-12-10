@@ -60,6 +60,11 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/postgres-rls.integration.sql
       - name: Draft-input capability role boundary tests
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/draft-input-capability-boundary.integration.sql
+      - name: Verify draft-input over an independent LOGIN connection
+        run: |
+          DRAFT_INPUT_PASSWORD="$(openssl rand -hex 32)"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -v draft_input_password="$DRAFT_INPUT_PASSWORD" -c "ALTER ROLE bizflow_draft_input PASSWORD :'draft_input_password'"
+          PGPASSWORD="$DRAFT_INPUT_PASSWORD" psql -h 127.0.0.1 -U bizflow_draft_input -d bizflow_test -v ON_ERROR_STOP=1 -f tests/draft-input-login.integration.sql
       - name: Setup Node
         uses: actions/setup-node@v5
         with:
