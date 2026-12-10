@@ -40,6 +40,14 @@ BEGIN
     RAISE EXCEPTION 'draft-input login cannot execute the approved projection';
   END IF;
 
+  IF has_function_privilege(
+    session_user,
+    'public.enforce_recovery_draft_version()',
+    'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'draft-input login can execute the trigger-only recovery version guard';
+  END IF;
+
   FOREACH table_name IN ARRAY ARRAY[
     'workflows',
     'workflow_executions',
