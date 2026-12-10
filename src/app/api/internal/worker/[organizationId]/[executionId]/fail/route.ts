@@ -83,7 +83,7 @@ export async function POST(
            AND id = $2
            AND status = 'running'
            AND lease_token = $3
-           AND lease_expires_at > now()
+           AND lease_expires_at > clock_timestamp()
          RETURNING status, attempt_count, max_attempts, next_attempt_at`,
         [organizationId, executionId, body.lease_token, body.error_code]
       )
