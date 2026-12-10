@@ -17,7 +17,7 @@ Never put database passwords in SQL files, shell history, GitHub, pull-request c
 1. Confirm the target Neon project, production branch, and database name.
 2. Confirm the latest production migration state. Do not rerun migrations already recorded as applied.
 3. Create/confirm a recoverable Neon restore point or branch before changes.
-4. Confirm the migration operator connects as `bizflow_owner` and can create roles.
+4. Connect with the approved database-administration login. Confirm it can create roles and is a member of `bizflow_owner` (directly or through an approved role-membership chain). Because `bizflow_owner` is provisioned as `NOLOGIN`, do not attempt to authenticate directly as that role.
 5. Confirm no existing roles with either reserved name exist, or stop and investigate rather than modifying them blindly.
 6. Review the exact migration files 0015–0023 from the approved release commit.
 
