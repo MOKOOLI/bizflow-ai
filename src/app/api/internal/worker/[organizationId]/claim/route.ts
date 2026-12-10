@@ -49,7 +49,7 @@ export async function POST(
          WHERE organization_id = $1
            AND status IN ('queued', 'failed', 'running')
            AND attempt_count >= max_attempts
-           AND (status <> 'running' OR lease_expires_at <= now())`,
+           AND (status <> 'running' OR lease_expires_at <= clock_timestamp())`,
         [organizationId]
       );
 
@@ -71,10 +71,10 @@ export async function POST(
              AND we.attempt_count < we.max_attempts
              AND (
                (we.status IN ('queued', 'failed')
-                AND we.scheduled_at <= now()
-                AND we.next_attempt_at <= now())
+                AND we.scheduled_at <= clock_timestamp()
+                AND we.next_attempt_at <= clock_timestamp())
                OR
-               (we.status = 'running' AND we.lease_expires_at <= now())
+               (we.status = 'running' AND we.lease_expires_at <= clock_timestamp())
              )
            ORDER BY we.next_attempt_at ASC, we.scheduled_at ASC, we.created_at ASC
            FOR UPDATE OF we SKIP LOCKED
@@ -86,7 +86,7 @@ export async function POST(
              started_at = COALESCE(we.started_at, now()),
              last_attempt_at = now(),
              lease_token = gen_random_uuid(),
-             lease_expires_at = now() + interval '5 minutes',
+             lease_expires_at = clock_timestamp() + interval '5 minutes',
              error_code = NULL,
              error_message = NULL,
              finished_at = NULL
