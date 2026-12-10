@@ -57,7 +57,7 @@ test("heartbeat only extends a currently owned, unexpired running lease", () => 
 
 test("completion is fenced by the current lease and clears lease metadata", () => {
   assert.match(complete, /SET status = 'succeeded'/);
-  assert.match(complete, /finished_at = clock_timestamp\(\)/);
+  assert.match(complete, /finished_at = now\(\)/);
   assert.match(complete, /lease_token = NULL/);
   assert.match(complete, /lease_expires_at = NULL/);
 });
