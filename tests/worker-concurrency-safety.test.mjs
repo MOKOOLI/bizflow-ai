@@ -27,7 +27,7 @@ test("step initialization is serialized by the current unexpired execution lease
 
 test("stale lease tokens cannot start, complete, or fail a step", () => {
   for (const route of [start, complete, fail]) {
-    assert.match(route, /status = 'running' AND lease_token = \$3/);
+    assert.match(route, /(?:we\.)?status = 'running' AND (?:we\.)?lease_token = \$3/);
     assert.match(route, /lease_expires_at > now\(\)/);
     assert.match(route, /FOR UPDATE/);
   }
