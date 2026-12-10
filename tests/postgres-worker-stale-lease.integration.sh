@@ -54,9 +54,8 @@ END
 $assert_stale_worker_rejected$;
 
 DO $assert_stale_mutations_rejected$
-DECLARE affected integer; owned_execution uuid;
+DECLARE affected integer; owned_execution uuid; has_stale_ownership boolean;
 BEGIN
-  -- Execution heartbeat must not extend a lease that has been reassigned.
   UPDATE workflow_executions
   SET lease_expires_at = now() + interval '5 minutes'
   WHERE organization_id = '20000000-0000-4000-8000-000000000001'
@@ -69,7 +68,6 @@ BEGIN
     RAISE EXCEPTION 'stale worker unexpectedly renewed execution heartbeat';
   END IF;
 
-  -- Execution failure must be fenced by the same live lease predicate.
   UPDATE workflow_executions
   SET status = 'failed', lease_token = NULL, lease_expires_at = NULL,
       error_code = 'TEMPORARY_FAILURE', finished_at = now()
@@ -83,7 +81,6 @@ BEGIN
     RAISE EXCEPTION 'stale worker unexpectedly failed replacement execution';
   END IF;
 
-  -- Step complete/fail endpoints first require ownership of the execution.
   SELECT id INTO owned_execution
   FROM workflow_executions
   WHERE organization_id = '20000000-0000-4000-8000-000000000001'
@@ -92,23 +89,10 @@ BEGIN
     AND lease_token = 'd0000000-0000-4000-8000-000000000003'
     AND lease_expires_at > now()
   FOR UPDATE;
+  has_stale_ownership := FOUND;
 
-  IF FOUND THEN
-    UPDATE workflow_execution_steps
-    SET status = 'succeeded', finished_at = now(), lease_token = NULL
-    WHERE organization_id = '20000000-0000-4000-8000-000000000001'
-      AND workflow_execution_id = '80000000-0000-4000-8000-000000000003'
-      AND id = 'a0000000-0000-4000-8000-000000000004'
-      AND status = 'running'
-      AND lease_token = 'd0000000-0000-4000-8000-000000000003';
-    GET DIAGNOSTICS affected = ROW_COUNT;
-    IF affected <> 1 THEN
-      RAISE EXCEPTION 'unexpected stale completion path result';
-    END IF;
-  END IF;
-
-  IF FOUND THEN
-    RAISE EXCEPTION 'stale worker unexpectedly retained execution ownership';
+  IF has_stale_ownership THEN
+    RAISE EXCEPTION 'stale worker passed the execution guard for step complete/fail';
   END IF;
 END
 $assert_stale_mutations_rejected$;
