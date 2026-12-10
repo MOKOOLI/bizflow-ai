@@ -48,7 +48,7 @@ export async function POST(
          FROM workflow_executions we
          WHERE we.organization_id = $1 AND we.id = $2
            AND we.status = 'running' AND we.lease_token = $3
-           AND we.lease_expires_at > now()
+           AND we.lease_expires_at > clock_timestamp()
          FOR UPDATE`,
         [organizationId, executionId, body.lease_token]
       );
@@ -90,7 +90,7 @@ export async function POST(
          WHERE organization_id = $1 AND id = $2
            AND status = 'running'
            AND lease_token = $3
-           AND lease_expires_at > now()
+           AND lease_expires_at > clock_timestamp()
          RETURNING id`,
         [organizationId, executionId, body.lease_token]
       );
