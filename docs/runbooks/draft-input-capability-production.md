@@ -18,6 +18,18 @@ Never put database passwords in SQL files, shell history, GitHub, pull-request c
 2. Confirm the latest production migration state. Do not rerun migrations already recorded as applied.
 3. Create/confirm a recoverable Neon restore point or branch before changes.
 4. Connect with the approved database-administration login. Confirm it can create roles and is a member of `bizflow_owner` (directly or through an approved role-membership chain). Because `bizflow_owner` is provisioned as `NOLOGIN`, do not attempt to authenticate directly as that role.
+
+   Verify the exact role-membership path before applying migration 0023:
+
+   ```sql
+   SELECT
+     session_user,
+     current_user,
+     pg_has_role(session_user, 'bizflow_owner', 'MEMBER') AS can_alter_owner_defaults,
+     pg_has_role(session_user, 'bizflow_draft_input_owner', 'SET') AS can_set_function_owner;
+   ```
+
+   Both privilege checks must be true. The first authorizes the migration's `ALTER DEFAULT PRIVILEGES FOR ROLE bizflow_owner`; the second authorizes its controlled `SET ROLE bizflow_draft_input_owner`. If either is false, stop and have the database administrator correct the membership chain before running migrations.
 5. Confirm no existing roles with either reserved name exist, or stop and investigate rather than modifying them blindly.
 6. Review the exact migration files 0015–0023 from the approved release commit.
 
