@@ -30,7 +30,7 @@ test("all lease lifecycle operations remain tenant-scoped and fenced by current 
   for (const route of [heartbeat, complete, fail]) {
     assert.match(route, /organization_id = \$1/);
     assert.match(route, /lease_token = \$3/);
-    assert.match(route, /lease_expires_at > now\(\)/);
+    assert.match(route, /lease_expires_at > clock_timestamp\(\)/);
     assert.match(route, /status: 409/);
     assert.match(route, /Cache-Control.*no-store/);
     assert.match(route, /Array\.isArray\(body\)/);
