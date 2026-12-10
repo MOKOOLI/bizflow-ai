@@ -16,7 +16,7 @@ test("concurrent workers cannot claim the same execution row", () => {
   assert.match(claim, /FOR UPDATE OF we SKIP LOCKED/);
   assert.match(claim, /SET status = 'running'/);
   assert.match(claim, /lease_token = gen_random_uuid\(\)/);
-  assert.match(claim, /lease_expires_at = now\(\) \+ interval '5 minutes'/);
+  assert.match(claim, /lease_expires_at = clock_timestamp\(\) \+ interval '5 minutes'/);
 });
 
 test("step initialization is serialized by the current unexpired execution lease", () => {
