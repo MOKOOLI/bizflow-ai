@@ -44,12 +44,12 @@ export async function POST(
     const renewed = await withWorker(organizationId, async (client) =>
       client.query<{ lease_expires_at: string }>(
         `UPDATE workflow_executions
-         SET lease_expires_at = now() + interval '5 minutes'
+         SET lease_expires_at = clock_timestamp() + interval '5 minutes'
          WHERE organization_id = $1
            AND id = $2
            AND status = 'running'
            AND lease_token = $3
-           AND lease_expires_at > now()
+           AND lease_expires_at > clock_timestamp()
          RETURNING lease_expires_at`,
         [organizationId, executionId, body.lease_token]
       )
