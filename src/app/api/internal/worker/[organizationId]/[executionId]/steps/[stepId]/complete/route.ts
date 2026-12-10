@@ -52,7 +52,7 @@ export async function POST(
            AND s.id = $4 AND s.step_key = 'prepare_recovery_draft'
            AND s.step_type = 'prepare_recovery_draft'
            AND we.status = 'running' AND we.lease_token = $3
-           AND we.lease_expires_at > now()
+           AND we.lease_expires_at > clock_timestamp()
          FOR UPDATE OF we`,
         [organizationId, executionId, body.lease_token, stepId]
       );
@@ -70,6 +70,12 @@ export async function POST(
            AND step_key = 'prepare_recovery_draft'
            AND step_type = 'prepare_recovery_draft'
            AND status = 'running' AND lease_token = $4
+           AND EXISTS (
+             SELECT 1 FROM workflow_executions live
+             WHERE live.organization_id = $1 AND live.id = $2
+               AND live.status = 'running' AND live.lease_token = $4
+               AND live.lease_expires_at > clock_timestamp()
+           )
          RETURNING id, step_key, status, attempt_count`,
         [organizationId, executionId, stepId, body.lease_token]
       );
