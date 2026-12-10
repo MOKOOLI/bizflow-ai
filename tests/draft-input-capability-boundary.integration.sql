@@ -32,6 +32,14 @@ BEGIN
     RAISE EXCEPTION 'draft-input login can access the private scope schema directly';
   END IF;
 
+  IF has_function_privilege(
+    session_user,
+    'worker_private.worker_draft_input_scope_allows(uuid)',
+    'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'draft-input login can execute the private tenant-scope helper directly';
+  END IF;
+
   IF NOT has_function_privilege(
     session_user,
     'public.get_worker_recovery_draft_input(uuid,uuid,uuid)',

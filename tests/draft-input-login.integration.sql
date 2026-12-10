@@ -22,6 +22,14 @@ BEGIN
     RAISE EXCEPTION 'draft-input login has direct access to worker_private';
   END IF;
 
+  IF has_function_privilege(
+    session_user,
+    'worker_private.worker_draft_input_scope_allows(uuid)',
+    'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'draft-input login can execute the private tenant-scope helper directly';
+  END IF;
+
   FOREACH table_name IN ARRAY ARRAY[
     'workflows',
     'workflow_executions',
