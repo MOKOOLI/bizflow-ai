@@ -37,14 +37,19 @@ BEGIN;
 DO $assert_stale_worker_rejected$
 DECLARE owned_execution uuid;
 BEGIN
-  SELECT id INTO owned_execution
-  FROM workflow_executions
-  WHERE organization_id = '20000000-0000-4000-8000-000000000001'
-    AND id = '80000000-0000-4000-8000-000000000003'
-    AND status = 'running'
-    AND lease_token = 'd0000000-0000-4000-8000-000000000003'
-    AND lease_expires_at > now()
-  FOR UPDATE;
+  SELECT we.id INTO owned_execution
+  FROM workflow_executions we
+  INNER JOIN workflow_execution_steps s
+    ON s.organization_id = we.organization_id
+   AND s.workflow_execution_id = we.id
+  WHERE we.organization_id = '20000000-0000-4000-8000-000000000001'
+    AND we.id = '80000000-0000-4000-8000-000000000003'
+    AND s.id = 'a0000000-0000-4000-8000-000000000004'
+    AND s.step_key = 'prepare_recovery_draft'
+    AND we.status = 'running'
+    AND we.lease_token = 'd0000000-0000-4000-8000-000000000003'
+    AND we.lease_expires_at > now()
+  FOR UPDATE OF we;
 
   IF FOUND THEN
     RAISE EXCEPTION 'stale worker unexpectedly retained execution ownership';
@@ -122,12 +127,15 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
   -v org="$organization_id" -v execution="$execution_id" \
   -v step="$step_id" -v new_lease="$new_lease" <<'SQL'
 BEGIN;
-SELECT id FROM workflow_executions
-WHERE organization_id = :'org' AND id = :'execution'
-  AND step_key = 'prepare_recovery_draft'
-  AND status = 'running' AND lease_token = :'new_lease'
-  AND lease_expires_at > now()
-FOR UPDATE;
+SELECT we.id FROM workflow_executions we
+INNER JOIN workflow_execution_steps s
+  ON s.organization_id = we.organization_id
+ AND s.workflow_execution_id = we.id
+WHERE we.organization_id = :'org' AND we.id = :'execution'
+  AND s.id = :'step' AND s.step_key = 'prepare_recovery_draft'
+  AND we.status = 'running' AND we.lease_token = :'new_lease'
+  AND we.lease_expires_at > now()
+FOR UPDATE OF we;
 UPDATE workflow_execution_steps
 SET status = 'succeeded', finished_at = now(), lease_token = NULL,
     updated_at = now()
