@@ -22,10 +22,14 @@ BEGIN
     RAISE EXCEPTION 'draft-input login has direct access to worker_private';
   END IF;
 
-  IF has_function_privilege(
-    session_user,
-    'worker_private.worker_draft_input_scope_allows(uuid)',
-    'EXECUTE'
+  IF EXISTS (
+    SELECT 1
+    FROM pg_proc routine
+    JOIN pg_namespace namespace ON namespace.oid = routine.pronamespace
+    WHERE namespace.nspname = 'worker_private'
+      AND routine.proname = 'worker_draft_input_scope_allows'
+      AND pg_get_function_identity_arguments(routine.oid) = 'p_organization_id uuid'
+      AND has_function_privilege(session_user, routine.oid, 'EXECUTE')
   ) THEN
     RAISE EXCEPTION 'draft-input login can execute the private tenant-scope helper directly';
   END IF;
