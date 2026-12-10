@@ -50,6 +50,9 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE bizflow_draft_input_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS"
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "GRANT bizflow_draft_input_owner TO bizflow_owner"
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE bizflow_draft_input LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS"
+          # Seed both legacy grant locations so migration 0023 proves it revokes each.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "ALTER DEFAULT PRIVILEGES FOR ROLE bizflow_owner GRANT SELECT ON TABLES TO bizflow_draft_input"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "ALTER DEFAULT PRIVILEGES FOR ROLE bizflow_owner IN SCHEMA public GRANT SELECT ON TABLES TO bizflow_draft_input"
       - name: Apply migrations to ephemeral PostgreSQL
         run: |
           for migration in db/migrations/*.sql; do
