@@ -44,12 +44,12 @@ export async function POST(
     const renewed = await withWorker(organizationId, async (client) =>
       client.query<{ lease_expires_at: string }>(
         `UPDATE workflow_executions
-         SET lease_expires_at = now() + interval '5 minutes'
+         SET lease_expires_at = clock_timestamp() + interval '5 minutes'
          WHERE organization_id = $1
            AND id = $2
            AND status = 'running'
            AND lease_token = $3
-           AND lease_expires_at > now()
+           AND lease_expires_at > clock_timestamp()
          RETURNING lease_expires_at`,
         [organizationId, executionId, body.lease_token]
       )
@@ -63,7 +63,15 @@ export async function POST(
       { renewed: true, lease_expires_at: renewed.rows[0].lease_expires_at },
       { headers: { "Cache-Control": "no-store" } }
     );
-  } catch {
+  } catch (error) {
+    // Database error messages can contain connection details or SQL context.
+    // Keep production logs useful without serializing the raw error object.
+    const code =
+      typeof error === "object" && error !== null && "code" in error &&
+      typeof error.code === "string" && /^[0-9A-Z_]{1,32}$/.test(error.code)
+        ? error.code
+        : "unknown";
+    console.error("[worker-heartbeat] database operation failed", { code });
     return NextResponse.json({ error: "Worker heartbeat failed" }, { status: 500 });
   }
 }

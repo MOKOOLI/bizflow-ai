@@ -49,7 +49,7 @@ export async function POST(
         `SELECT id FROM workflow_executions
          WHERE organization_id = $1 AND id = $2
            AND status = 'running' AND lease_token = $3
-           AND lease_expires_at > now()
+           AND lease_expires_at > clock_timestamp()
          FOR UPDATE`,
         [organizationId, executionId, body.lease_token]
       );
@@ -61,8 +61,9 @@ export async function POST(
         attempt_count: number;
         max_attempts: number;
         step_key: string;
+        step_type: string;
       }>(
-        `SELECT status, lease_token, attempt_count, max_attempts, step_key
+        `SELECT status, lease_token, attempt_count, max_attempts, step_key, step_type
          FROM workflow_execution_steps
          WHERE organization_id = $1 AND workflow_execution_id = $2 AND id = $3
          FOR UPDATE`,
@@ -71,22 +72,18 @@ export async function POST(
       if (selected.rowCount !== 1) return { reason: "missing" as const };
 
       const step = selected.rows[0];
+      // In workflow v1 the worker may execute only draft preparation.
+      // Human approval and unknown/future step types stay outside the worker plane.
+      if (step.step_key === "request_human_approval") return { reason: "human_gate" as const };
+      if (step.step_key !== "prepare_recovery_draft" || step.step_type !== "prepare_recovery_draft") {
+        return { reason: "unsupported_step" as const };
+      }
       if (step.attempt_count >= step.max_attempts) return { reason: "exhausted" as const };
       if (!["pending", "failed", "running"].includes(step.status)) {
         return { reason: "transition" as const };
       }
       if (step.status === "running" && step.lease_token === body.lease_token) {
         return { reason: "already_running" as const };
-      }
-
-      if (step.step_key === "request_human_approval") {
-        const prerequisite = await client.query(
-          `SELECT 1 FROM workflow_execution_steps
-           WHERE organization_id = $1 AND workflow_execution_id = $2
-             AND step_key = 'prepare_recovery_draft' AND status = 'succeeded'`,
-          [organizationId, executionId]
-        );
-        if (prerequisite.rowCount !== 1) return { reason: "prerequisite" as const };
       }
 
       const started = await client.query(
@@ -100,9 +97,17 @@ export async function POST(
              error_message = NULL,
              updated_at = now()
          WHERE organization_id = $1 AND workflow_execution_id = $2 AND id = $3
+           AND step_key = 'prepare_recovery_draft'
+           AND step_type = 'prepare_recovery_draft'
            AND attempt_count < max_attempts
            AND status IN ('pending', 'failed', 'running')
            AND (status <> 'running' OR lease_token IS DISTINCT FROM $4)
+           AND EXISTS (
+             SELECT 1 FROM workflow_executions live
+             WHERE live.organization_id = $1 AND live.id = $2
+               AND live.status = 'running' AND live.lease_token = $4
+               AND live.lease_expires_at > clock_timestamp()
+           )
          RETURNING id, step_key, step_type, status, attempt_count, max_attempts`,
         [organizationId, executionId, stepId, body.lease_token]
       );
@@ -119,9 +124,6 @@ export async function POST(
     }
     if (result.reason === "exhausted") {
       return NextResponse.json({ error: "Workflow step attempt limit reached" }, { status: 409 });
-    }
-    if (result.reason === "prerequisite") {
-      return NextResponse.json({ error: "Required preceding step has not succeeded" }, { status: 409 });
     }
     if (result.reason !== "started") {
       return NextResponse.json({ error: "Workflow step cannot enter running state" }, { status: 409 });

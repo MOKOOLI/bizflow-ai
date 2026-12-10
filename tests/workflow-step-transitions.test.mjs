@@ -15,7 +15,7 @@ test("step transitions require an authenticated, live execution lease and tenant
     assert.match(route, /getWorkerAuthorizationStatus\(request\)/);
     assert.match(route, /withWorker\(organizationId/);
     assert.match(route, /lease_token = \$3/);
-    assert.match(route, /lease_expires_at > now\(\)/);
+    assert.match(route, /lease_expires_at > clock_timestamp\(\)/);
     assert.match(route, /FOR UPDATE/);
     assert.match(route, /Cache-Control.*no-store/);
     assert.match(route, /Array\.isArray\(body\)/);
@@ -28,17 +28,27 @@ test("step start is fenced, bounded, and respects the approval prerequisite", ()
   assert.match(start, /lease_token = \$4/);
   assert.match(start, /lease_token IS DISTINCT FROM \$4/);
   assert.match(start, /prepare_recovery_draft/);
-  assert.match(start, /status = 'succeeded'/);
+  assert.match(start, /step\.step_key === "request_human_approval"/);
+  assert.match(start, /reason: "human_gate"/);
+  assert.match(start, /step\.step_key !== "prepare_recovery_draft"/);
+  assert.match(start, /step\.step_type !== "prepare_recovery_draft"/);
+  assert.match(start, /step_type = 'prepare_recovery_draft'/);
+  assert.match(start, /reason: "unsupported_step"/);
+  assert.match(start, /Human approval and unknown\/future step types stay outside the worker plane/);
   assert.match(start, /FOR UPDATE/);
 });
 
 test("step completion and failure only transition the step owned by the current lease", () => {
   assert.match(stepComplete, /SET status = 'succeeded'/);
+  assert.match(stepComplete, /step_key = 'prepare_recovery_draft'/);
+  assert.match(stepComplete, /step_type = 'prepare_recovery_draft'/);
   assert.match(stepComplete, /status = 'running' AND lease_token = \$4/);
   assert.match(stepComplete, /lease_token = NULL/);
   assert.match(stepFail, /SET status = 'failed'/);
   assert.match(stepFail, /ALLOWED_ERROR_CODES/);
   assert.match(stepFail, /SAFE_ERROR_MESSAGES/);
+  assert.match(stepFail, /step_key = 'prepare_recovery_draft'/);
+  assert.match(stepFail, /step_type = 'prepare_recovery_draft'/);
   assert.match(stepFail, /status = 'running' AND lease_token = \$6/);
   assert.doesNotMatch(stepFail, /body\.error_message/);
 });

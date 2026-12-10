@@ -45,7 +45,7 @@ test("approval revalidates the exact draft version and content while holding the
   assert.match(actions, /LIMIT 1 FOR UPDATE/);
 });
 
-test("rejection remains possible after consent withdrawal; suppression invalidates the version", () => {
+test("rejection can proceed after consent withdrawal while still pending; suppression invalidates the version", () => {
   assert.match(actions, /if \(decision === "approved"\)/);
   assert.match(actions, /decision === "approved" \? "succeeded" : "cancelled"/);
   assert.match(actions, /draft_version = draft_version \+ 1/);
@@ -63,4 +63,19 @@ test("migration backfills only matching drafts and cancels unverifiable pending 
   assert.match(migration, /draft_version = opportunity\.draft_version \+ 1/);
   assert.match(migration, /CREATE OR REPLACE FUNCTION public\.enforce_recovery_draft_version/);
   assert.match(migration, /NEW\.draft_version <> OLD\.draft_version \+ 1/);
+});
+
+test("approval and suppression serialize on customer then opportunity locks", () => {
+  const approvalCustomerLock = actions.indexOf("SELECT marketing_consent, email_normalized FROM customers");
+  const approvalOpportunityLock = actions.indexOf("SELECT status, draft_message, draft_version");
+  const approvalUpdate = actions.indexOf("UPDATE approval_requests");
+  const suppressionCustomerLock = actions.indexOf("SELECT id FROM customers WHERE id = $1 AND organization_id = $2 LIMIT 1 FOR UPDATE");
+  const suppressionOpportunityUpdate = actions.indexOf("UPDATE revenue_opportunities", suppressionCustomerLock);
+  assert.ok(approvalCustomerLock >= 0 && approvalOpportunityLock > approvalCustomerLock);
+  assert.match(actions.slice(approvalOpportunityLock, approvalUpdate), /LIMIT 1 FOR UPDATE/);
+  assert.ok(approvalUpdate > approvalOpportunityLock);
+  assert.ok(suppressionCustomerLock >= 0);
+  assert.ok(suppressionOpportunityUpdate > suppressionCustomerLock);
+  assert.ok(actions.includes("WHERE id = $4 AND organization_id = $5 AND status = 'pending'"));
+  assert.ok(actions.includes("draft_version = draft_version + 1"));
 });

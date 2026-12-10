@@ -10,7 +10,7 @@ const route = readFileSync(
 test("step initialization requires a live execution lease and locks the execution row", () => {
   assert.match(route, /getWorkerAuthorizationStatus/);
   assert.match(route, /we\.lease_token = \$3/);
-  assert.match(route, /we\.lease_expires_at > now\(\)/);
+  assert.match(route, /we\.lease_expires_at > clock_timestamp\(\)/);
   assert.match(route, /FOR UPDATE OF we/);
   assert.match(route, /isWorkerUuid\(body\.lease_token\)/);
 });

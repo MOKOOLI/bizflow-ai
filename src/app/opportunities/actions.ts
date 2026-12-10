@@ -52,7 +52,8 @@ async function decideApproval(formData: FormData, decision: "approved" | "reject
     );
     const candidateCustomerId = candidateOpportunity.rows[0]?.customer_id;
 
-    // Rejections must remain possible after consent withdrawal or suppression.
+    // Rejections remain possible after consent withdrawal when the approval is still pending.
+    // The explicit suppression action cancels pending approvals, so those are no longer rejectable.
     // Only an approval decision needs fresh contact eligibility.
     if (decision === "approved") {
       if (!candidateCustomerId) {

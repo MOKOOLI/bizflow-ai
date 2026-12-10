@@ -45,7 +45,8 @@ test("database projection remains lease-fenced and PII-minimized", () => {
   assert.match(migration, /execution\.lease_token = p_lease_token/);
   assert.match(migration, /execution\.lease_expires_at > now\(\)/);
   assert.match(migration, /step\.lease_token = p_lease_token/);
-  assert.match(migration, /cust\.marketing_consent = 'granted'/);
+  assert.match(migration, /cust\.marketing_consent IS NOT DISTINCT FROM 'granted'/);
+  assert.match(migration, /cust\.marketing_consent IS DISTINCT FROM 'granted'/);
   assert.match(migration, /customer_contact_suppressions/);
   assert.match(migration, /REVOKE ALL ON FUNCTION .* FROM PUBLIC/);
   assert.doesNotMatch(migration, /email_normalized|phone_e164|full_name/);
@@ -56,6 +57,8 @@ test("draft-input database capability is separately authenticated and database-t
   assert.ok(db.includes("BIZFLOW_DRAFT_INPUT_DATABASE_URL"));
   assert.ok(db.includes("withDraftInputCapability"));
   assert.ok(db.includes("r.rolcanlogin"));
+  assert.ok(db.includes("current_user"));
+  assert.ok(db.includes("transactionStarted"));
   assert.ok(db.includes("r.rolbypassrls"));
   assert.ok(db.includes('role.session_user !== "bizflow_draft_input"'));
   assert.ok(isolation.includes("CREATE SCHEMA IF NOT EXISTS worker_private AUTHORIZATION bizflow_draft_input_owner"));
@@ -68,6 +71,7 @@ test("draft-input database capability is separately authenticated and database-t
   assert.ok(isolation.includes("SET search_path = pg_catalog, worker_private"));
   assert.ok(isolation.includes("GRANT EXECUTE ON FUNCTION worker_private.worker_draft_input_scope_allows(uuid) TO bizflow_draft_input_owner"));
   assert.ok(isolation.includes("FOR SELECT TO bizflow_draft_input_owner USING"));
+  assert.ok(isolation.includes("AS RESTRICTIVE FOR SELECT TO bizflow_draft_input_owner USING"));
   assert.ok(isolation.includes("GRANT SELECT (id, organization_id, marketing_consent)"));
   assert.ok(isolation.includes("OWNER TO bizflow_draft_input_owner"));
   assert.ok(isolation.includes("GRANT EXECUTE ON FUNCTION public.get_worker_recovery_draft_input"));

@@ -106,3 +106,7 @@ CREATE TRIGGER revenue_opportunities_draft_version_guard
 BEFORE UPDATE OF draft_message, draft_version ON revenue_opportunities
 FOR EACH ROW
 EXECUTE FUNCTION public.enforce_recovery_draft_version();
+
+-- Trigger invocation does not require callers to hold EXECUTE; keep the
+-- trigger-only guard unavailable to PUBLIC and isolated worker logins.
+REVOKE ALL ON FUNCTION public.enforce_recovery_draft_version() FROM PUBLIC;

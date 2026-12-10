@@ -45,8 +45,14 @@ jobs:
           sudo apt-get install -y postgresql-client
       - name: Provision CI-only draft-input capability role
         run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE bizflow_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "GRANT bizflow_owner TO postgres"
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE bizflow_draft_input_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "GRANT bizflow_draft_input_owner TO bizflow_owner"
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE bizflow_draft_input LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS"
+          # Seed both legacy grant locations so migration 0023 proves it revokes each.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "ALTER DEFAULT PRIVILEGES FOR ROLE bizflow_owner GRANT SELECT ON TABLES TO bizflow_draft_input"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "ALTER DEFAULT PRIVILEGES FOR ROLE bizflow_owner IN SCHEMA public GRANT SELECT ON TABLES TO bizflow_draft_input"
       - name: Apply migrations to ephemeral PostgreSQL
         run: |
           for migration in db/migrations/*.sql; do
@@ -55,8 +61,17 @@ jobs:
           done
       - name: PostgreSQL RLS integration tests
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/postgres-rls.integration.sql
+      - name: PostgreSQL concurrent worker-start integration test
+        run: bash tests/postgres-worker-concurrency.integration.sh
+      - name: PostgreSQL stale-worker lease-reassignment integration test
+        run: bash tests/postgres-worker-stale-lease.integration.sh
       - name: Draft-input capability role boundary tests
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/draft-input-capability-boundary.integration.sql
+      - name: Verify draft-input over an independent LOGIN connection
+        run: |
+          DRAFT_INPUT_PASSWORD="$(openssl rand -hex 32)"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "ALTER ROLE bizflow_draft_input PASSWORD '$DRAFT_INPUT_PASSWORD'"
+          PGPASSWORD="$DRAFT_INPUT_PASSWORD" psql -h 127.0.0.1 -U bizflow_draft_input -d bizflow_test -v ON_ERROR_STOP=1 -f tests/draft-input-login.integration.sql
       - name: Setup Node
         uses: actions/setup-node@v5
         with:
@@ -69,3 +84,5 @@ jobs:
         run: npm run typecheck
       - name: Build
         run: npm run build
+      - name: Worker HTTP route integration tests
+        run: node tests/worker-http.integration.mjs

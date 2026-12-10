@@ -43,7 +43,7 @@ BEGIN
       AND ce.id IS NOT NULL
       AND ce.event_type ILIKE '%abandoned%'
       AND cust.id IS NOT NULL
-      AND cust.marketing_consent = 'granted'
+      AND cust.marketing_consent IS NOT DISTINCT FROM 'granted'
       AND NOT EXISTS (
         SELECT 1
         FROM public.customer_contact_suppressions suppression
@@ -58,7 +58,7 @@ BEGIN
       CASE WHEN opp.id IS NOT NULL AND opp.expires_at <= now() THEN 'opportunity_expired'::text END,
       CASE WHEN ce.id IS NULL OR ce.event_type NOT ILIKE '%abandoned%' THEN 'abandoned_checkout_event_missing'::text END,
       CASE WHEN cust.id IS NULL THEN 'customer_unmatched'::text END,
-      CASE WHEN cust.id IS NOT NULL AND cust.marketing_consent <> 'granted' THEN 'marketing_consent_not_granted'::text END,
+      CASE WHEN cust.id IS NOT NULL AND cust.marketing_consent IS DISTINCT FROM 'granted' THEN 'marketing_consent_not_granted'::text END,
       CASE WHEN cust.id IS NOT NULL AND EXISTS (
         SELECT 1
         FROM public.customer_contact_suppressions suppression

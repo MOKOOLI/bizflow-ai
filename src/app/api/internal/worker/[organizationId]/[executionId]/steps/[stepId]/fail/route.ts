@@ -64,16 +64,27 @@ export async function POST(
   try {
     const failed = await withWorker(organizationId, async (client) => {
       const execution = await client.query(
-        `SELECT id FROM workflow_executions
-         WHERE organization_id = $1 AND id = $2
-           AND status = 'running' AND lease_token = $3
-           AND lease_expires_at > now()
-         FOR UPDATE`,
-        [organizationId, executionId, leaseToken]
+        `SELECT we.id FROM workflow_executions we
+         INNER JOIN workflow_execution_steps s
+           ON s.organization_id = we.organization_id
+          AND s.workflow_execution_id = we.id
+         WHERE we.organization_id = $1 AND we.id = $2
+           AND s.id = $4 AND s.step_key = 'prepare_recovery_draft'
+           AND s.step_type = 'prepare_recovery_draft'
+           AND we.status = 'running' AND we.lease_token = $3
+           AND we.lease_expires_at > clock_timestamp()
+         FOR UPDATE OF we`,
+        [organizationId, executionId, leaseToken, stepId]
       );
       if (execution.rowCount !== 1) return null;
 
-      return client.query(
+      return client.query<{
+        id: string;
+        step_key: string;
+        status: string;
+        attempt_count: number;
+        max_attempts: number;
+      }>(
         `UPDATE workflow_execution_steps
          SET status = 'failed',
              finished_at = now(),
@@ -82,7 +93,15 @@ export async function POST(
              error_message = $5,
              updated_at = now()
          WHERE organization_id = $1 AND workflow_execution_id = $2 AND id = $3
+           AND step_key = 'prepare_recovery_draft'
+           AND step_type = 'prepare_recovery_draft'
            AND status = 'running' AND lease_token = $6
+           AND EXISTS (
+             SELECT 1 FROM workflow_executions live
+             WHERE live.organization_id = $1 AND live.id = $2
+               AND live.status = 'running' AND live.lease_token = $6
+               AND live.lease_expires_at > clock_timestamp()
+           )
          RETURNING id, step_key, status, attempt_count, max_attempts`,
         [organizationId, executionId, stepId, errorCode, SAFE_ERROR_MESSAGES[errorCode], leaseToken]
       );

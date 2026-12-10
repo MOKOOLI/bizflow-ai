@@ -42,6 +42,16 @@ BEGIN
 END
 $role_check$;
 
+-- Keep the dedicated LOGIN role isolated from future tables created by the
+-- application/migration owner. Without this, a prior ALTER DEFAULT PRIVILEGES
+-- grant can silently give the capability login SELECT on newly created tables.
+-- Revoke both global and schema-specific defaults. A per-schema REVOKE
+-- cannot cancel a privilege granted by the role's global default privileges.
+ALTER DEFAULT PRIVILEGES FOR ROLE bizflow_owner
+  REVOKE SELECT ON TABLES FROM bizflow_draft_input;
+ALTER DEFAULT PRIVILEGES FOR ROLE bizflow_owner IN SCHEMA public
+  REVOKE SELECT ON TABLES FROM bizflow_draft_input;
+
 -- The private scope data and its SECURITY DEFINER helper are owned by a
 -- dedicated NOLOGIN role, not by the application or migration login.
 CREATE SCHEMA IF NOT EXISTS worker_private AUTHORIZATION bizflow_draft_input_owner;
@@ -82,7 +92,6 @@ REVOKE ALL ON FUNCTION worker_private.worker_draft_input_scope_allows(uuid) FROM
 GRANT EXECUTE ON FUNCTION worker_private.worker_draft_input_scope_allows(uuid) TO bizflow_draft_input_owner;
 COMMENT ON TABLE worker_private.draft_input_role_scopes IS
   'Operator-managed database-side allowlist for dedicated draft-input login roles; not readable or writable by capability logins.';
-GRANT USAGE ON SCHEMA worker_private TO SESSION_USER;
 RESET ROLE;
 
 -- Remove the earlier GUC-only capability. A process using the ordinary
@@ -119,6 +128,37 @@ BEGIN
   END LOOP;
 END
 $capability_policies$;
+
+-- RLS policies are permissive by default and are OR-combined. The legacy
+-- worker tenant policies on workflows, executions, and step ledger accept
+-- app.worker=true; keep that path from bypassing this capability allowlist.
+-- This restrictive policy is AND-combined with every permissive policy.
+DO $capability_policy_fences$
+DECLARE table_name text;
+BEGIN
+  FOREACH table_name IN ARRAY ARRAY[
+    'workflows',
+    'workflow_executions',
+    'workflow_execution_steps',
+    'customers',
+    'commerce_events',
+    'revenue_opportunities',
+    'store_connections',
+    'customer_contact_suppressions'
+  ]
+  LOOP
+    EXECUTE format('DROP POLICY IF EXISTS draft_input_capability_fence ON public.%I', table_name);
+    EXECUTE format(
+      'CREATE POLICY draft_input_capability_fence ON public.%I AS RESTRICTIVE FOR SELECT TO bizflow_draft_input_owner USING (
+        organization_id = nullif(current_setting(''app.organization_id'', true), '''')::uuid
+        AND current_setting(''app.worker'', true) = ''true''
+        AND worker_private.worker_draft_input_scope_allows(organization_id)
+      )',
+      table_name
+    );
+  END LOOP;
+END
+$capability_policy_fences$;
 
 -- The NOLOGIN function owner gets only the columns needed by the projection.
 -- The LOGIN capability receives no direct table privileges.
@@ -197,7 +237,7 @@ BEGIN
       AND ce.id IS NOT NULL
       AND ce.event_type ILIKE '%abandoned%'
       AND cust.id IS NOT NULL
-      AND cust.marketing_consent = 'granted'
+      AND cust.marketing_consent IS NOT DISTINCT FROM 'granted'
       AND NOT EXISTS (
         SELECT 1
         FROM public.customer_contact_suppressions suppression
@@ -212,7 +252,7 @@ BEGIN
       CASE WHEN opp.id IS NOT NULL AND opp.expires_at <= now() THEN 'opportunity_expired'::text END,
       CASE WHEN ce.id IS NULL OR ce.event_type NOT ILIKE '%abandoned%' THEN 'abandoned_checkout_event_missing'::text END,
       CASE WHEN cust.id IS NULL THEN 'customer_unmatched'::text END,
-      CASE WHEN cust.id IS NOT NULL AND cust.marketing_consent <> 'granted' THEN 'marketing_consent_not_granted'::text END,
+      CASE WHEN cust.id IS NOT NULL AND cust.marketing_consent IS DISTINCT FROM 'granted' THEN 'marketing_consent_not_granted'::text END,
       CASE WHEN cust.id IS NOT NULL AND EXISTS (
         SELECT 1
         FROM public.customer_contact_suppressions suppression
