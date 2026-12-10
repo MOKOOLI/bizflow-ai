@@ -64,13 +64,16 @@ export async function POST(
   try {
     const failed = await withWorker(organizationId, async (client) => {
       const execution = await client.query(
-        `SELECT id FROM workflow_executions
-         WHERE organization_id = $1 AND id = $2
-           AND step_key = 'prepare_recovery_draft'
-           AND status = 'running' AND lease_token = $3
-           AND lease_expires_at > now()
-         FOR UPDATE`,
-        [organizationId, executionId, leaseToken]
+        `SELECT we.id FROM workflow_executions we
+         INNER JOIN workflow_execution_steps s
+           ON s.organization_id = we.organization_id
+          AND s.workflow_execution_id = we.id
+         WHERE we.organization_id = $1 AND we.id = $2
+           AND s.id = $4 AND s.step_key = 'prepare_recovery_draft'
+           AND we.status = 'running' AND we.lease_token = $3
+           AND we.lease_expires_at > now()
+         FOR UPDATE OF we`,
+        [organizationId, executionId, leaseToken, stepId]
       );
       if (execution.rowCount !== 1) return null;
 
