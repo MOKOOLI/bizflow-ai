@@ -12,7 +12,7 @@ const complete = readFileSync(new URL("steps/[stepId]/complete/route.ts", root),
 const integration = readFileSync(new URL("./postgres-rls.integration.sql", import.meta.url), "utf8");
 
 test("expired running executions can be reclaimed under a fresh lease", () => {
-  assert.match(claim, /we\.status = 'running' AND we\.lease_expires_at <= now\(\)/);
+  assert.match(claim, /we\.status = 'running' AND we\.lease_expires_at <= clock_timestamp\(\)/);
   assert.match(claim, /lease_token = gen_random_uuid\(\)/);
   assert.match(claim, /lease_expires_at = now\(\) \+ interval '5 minutes'/);
   assert.match(claim, /FOR UPDATE OF we SKIP LOCKED/);
