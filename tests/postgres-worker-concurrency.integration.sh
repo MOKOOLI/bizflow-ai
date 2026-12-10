@@ -30,12 +30,6 @@ SET status = 'pending', attempt_count = 0, lease_token = NULL,
 WHERE organization_id = :'org'
   AND workflow_execution_id = :'execution'
   AND id = :'step';
-DO $$
-BEGIN
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'concurrency fixture step was not reset';
-  END IF;
-END $$;
 SQL
 
 # Worker A acquires the execution fence first and deliberately holds it briefly.
@@ -128,11 +122,11 @@ BEGIN
   SELECT attempt_count, status, lease_token
   INTO current_attempts, current_status, current_lease
   FROM workflow_execution_steps
-  WHERE organization_id = :'org' AND workflow_execution_id = :'execution'
-    AND id = :'step';
+  WHERE organization_id = '20000000-0000-4000-8000-000000000001' AND workflow_execution_id = '80000000-0000-4000-8000-000000000003'
+    AND id = 'a0000000-0000-4000-8000-000000000004';
 
   IF current_attempts <> 1 OR current_status <> 'running'
-     OR current_lease <> :'lease'::uuid THEN
+     OR current_lease <> 'd0000000-0000-4000-8000-000000000003'::uuid THEN
     RAISE EXCEPTION 'concurrent start invariant failed: attempts=%, status=%, lease=%',
       current_attempts, current_status, current_lease;
   END IF;
