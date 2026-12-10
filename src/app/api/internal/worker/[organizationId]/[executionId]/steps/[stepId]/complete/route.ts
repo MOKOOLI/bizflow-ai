@@ -50,6 +50,7 @@ export async function POST(
           AND s.workflow_execution_id = we.id
          WHERE we.organization_id = $1 AND we.id = $2
            AND s.id = $4 AND s.step_key = 'prepare_recovery_draft'
+           AND s.step_type = 'prepare_recovery_draft'
            AND we.status = 'running' AND we.lease_token = $3
            AND we.lease_expires_at > now()
          FOR UPDATE OF we`,
@@ -66,6 +67,8 @@ export async function POST(
              error_message = NULL,
              updated_at = now()
          WHERE organization_id = $1 AND workflow_execution_id = $2 AND id = $3
+           AND step_key = 'prepare_recovery_draft'
+           AND step_type = 'prepare_recovery_draft'
            AND status = 'running' AND lease_token = $4
          RETURNING id, step_key, status, attempt_count`,
         [organizationId, executionId, stepId, body.lease_token]
