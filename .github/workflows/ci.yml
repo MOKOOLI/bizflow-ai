@@ -60,6 +60,8 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/postgres-rls.integration.sql
       - name: PostgreSQL concurrent worker-start integration test
         run: bash tests/postgres-worker-concurrency.integration.sh
+      - name: PostgreSQL stale-worker lease-reassignment integration test
+        run: bash tests/postgres-worker-stale-lease.integration.sh
       - name: Draft-input capability role boundary tests
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/draft-input-capability-boundary.integration.sql
       - name: Verify draft-input over an independent LOGIN connection
