@@ -25,7 +25,7 @@ function runSql(sql) {
   execFileSync("psql", [process.env.DATABASE_URL, "-v", "ON_ERROR_STOP=1", "-c", sql], { stdio: "pipe" });
 }
 
-function resetFixture({ stepStatus = "running", expired = false } = {}) {
+function resetFixture({ stepStatus = "running", stepType = "prepare_recovery_draft", expired = false } = {}) {
   const expiry = expired ? "now() - interval '1 minute'" : "now() + interval '5 minutes'";
   const stepLease = stepStatus === "pending" ? "NULL" : `'${LEASE}'::uuid`;
   const attemptCount = stepStatus === "pending" ? 0 : 1;
@@ -35,7 +35,7 @@ function resetFixture({ stepStatus = "running", expired = false } = {}) {
         lease_expires_at = ${expiry}, attempt_count = 1
     WHERE organization_id = '${ORG}'::uuid AND id = '${EXECUTION}'::uuid;
     UPDATE workflow_execution_steps
-    SET status = '${stepStatus}', attempt_count = ${attemptCount},
+    SET status = '${stepStatus}', step_type = '${stepType}', attempt_count = ${attemptCount},
         lease_token = ${stepLease},
         started_at = CASE WHEN '${stepStatus}' = 'running' THEN now() ELSE NULL END,
         finished_at = NULL, error_code = NULL, error_message = NULL, updated_at = now()
@@ -109,6 +109,20 @@ try {
     const invalidJson = await post(route, "{");
     assert.equal(invalidJson.status, 400, `${route}: malformed JSON must return 400 before database access`);
   }
+
+  // A mismatched step key/type pair must stay outside the worker execution plane.
+  resetFixture({ stepStatus: "pending", stepType: "request_human_approval" });
+  const mismatchedStart = await post(`steps/${STEP}/start`, { lease_token: LEASE });
+  assert.equal(mismatchedStart.status, 409, "worker must reject draft key paired with human-approval type");
+
+  resetFixture({ stepStatus: "running", stepType: "request_human_approval" });
+  const mismatchedComplete = await post(`steps/${STEP}/complete`, { lease_token: LEASE });
+  assert.equal(mismatchedComplete.status, 409, "worker must not complete a mismatched step type");
+  const mismatchedFail = await post(`steps/${STEP}/fail`, {
+    lease_token: LEASE,
+    error_code: "TEMPORARY_FAILURE"
+  });
+  assert.equal(mismatchedFail.status, 409, "worker must not fail a mismatched step type");
 
   // The CI fixture is isolated PostgreSQL data created by postgres-rls.integration.sql.
   // Exercise the real Next route -> withWorker transaction -> PostgreSQL path.
