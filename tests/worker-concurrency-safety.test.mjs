@@ -22,7 +22,7 @@ test("concurrent workers cannot claim the same execution row", () => {
 test("step initialization is serialized by the current unexpired execution lease", () => {
   assert.match(initialize, /FOR UPDATE OF we/);
   assert.match(initialize, /we\.lease_token = \$3/);
-  assert.match(initialize, /we\.lease_expires_at > now\(\)/);
+  assert.match(initialize, /we\.lease_expires_at > clock_timestamp\(\)/);
   assert.match(initialize, /ON CONFLICT \(organization_id, workflow_execution_id, step_key\) DO NOTHING/);
 });
 
