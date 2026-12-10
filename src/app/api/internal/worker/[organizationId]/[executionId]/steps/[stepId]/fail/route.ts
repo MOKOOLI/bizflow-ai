@@ -77,7 +77,13 @@ export async function POST(
       );
       if (execution.rowCount !== 1) return null;
 
-      return client.query(
+      return client.query<{
+        id: string;
+        step_key: string;
+        status: string;
+        attempt_count: number;
+        max_attempts: number;
+      }>(
         `UPDATE workflow_execution_steps
          SET status = 'failed',
              finished_at = now(),
