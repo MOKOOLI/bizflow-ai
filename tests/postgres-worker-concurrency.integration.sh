@@ -95,11 +95,13 @@ DECLARE changed integer;
 BEGIN
   UPDATE workflow_execution_steps
   SET status = 'running', attempt_count = attempt_count + 1,
-      lease_token = :'lease', started_at = now(), finished_at = NULL
-  WHERE organization_id = :'org' AND workflow_execution_id = :'execution'
-    AND id = :'step' AND attempt_count < max_attempts
+      lease_token = 'd0000000-0000-4000-8000-000000000003', started_at = now(), finished_at = NULL
+  WHERE organization_id = '20000000-0000-4000-8000-000000000001'
+    AND workflow_execution_id = '80000000-0000-4000-8000-000000000003'
+    AND id = 'a0000000-0000-4000-8000-000000000004'
+    AND attempt_count < max_attempts
     AND status IN ('pending', 'failed', 'running')
-    AND (status <> 'running' OR lease_token IS DISTINCT FROM :'lease');
+    AND (status <> 'running' OR lease_token IS DISTINCT FROM 'd0000000-0000-4000-8000-000000000003');
   GET DIAGNOSTICS changed = ROW_COUNT;
   IF changed <> 0 THEN
     RAISE EXCEPTION 'second concurrent worker also started the same step';
