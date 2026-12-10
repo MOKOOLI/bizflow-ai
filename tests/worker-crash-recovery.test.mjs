@@ -33,6 +33,12 @@ test("old workers cannot complete recovered work, while the current lease can", 
   assert.match(integration, /successful step was replayed after crash/);
 });
 
+test("PostgreSQL integration rejects duplicate same-lease starts and expired-worker completion", () => {
+  assert.match(integration, /duplicate start under the same lease was accepted/);
+  assert.match(integration, /expired worker completed a step/);
+  assert.match(integration, /lease_expires_at > now\(\)/);
+});
+
 test("PostgreSQL integration simulates crash recovery without replaying successful steps", () => {
   assert.match(integration, /Simulate a worker crash/);
   assert.match(integration, /lease_expires_at = now\(\) - interval '1 minute'/);
