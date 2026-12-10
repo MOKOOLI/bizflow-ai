@@ -57,6 +57,8 @@ test("draft-input database capability is separately authenticated and database-t
   assert.ok(db.includes("BIZFLOW_DRAFT_INPUT_DATABASE_URL"));
   assert.ok(db.includes("withDraftInputCapability"));
   assert.ok(db.includes("r.rolcanlogin"));
+  assert.ok(db.includes("current_user"));
+  assert.ok(db.includes("transactionStarted"));
   assert.ok(db.includes("r.rolbypassrls"));
   assert.ok(db.includes('role.session_user !== "bizflow_draft_input"'));
   assert.ok(isolation.includes("CREATE SCHEMA IF NOT EXISTS worker_private AUTHORIZATION bizflow_draft_input_owner"));
