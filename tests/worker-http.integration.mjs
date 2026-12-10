@@ -112,6 +112,11 @@ try {
   // The CI fixture is isolated PostgreSQL data created by postgres-rls.integration.sql.
   // Exercise the real Next route -> withWorker transaction -> PostgreSQL path.
   resetFixture({ stepStatus: "pending" });
+  const heartbeat = await post("heartbeat", { lease_token: LEASE });
+  assert.equal(heartbeat.status, 200, "current live lease must renew its heartbeat");
+  const heartbeatBody = await heartbeat.json();
+  assert.equal(heartbeatBody.renewed, true);
+
   const start = await post(`steps/${STEP}/start`, { lease_token: LEASE });
   assert.equal(start.status, 200, "valid live lease must start the pending step");
   const startBody = await start.json();
@@ -131,6 +136,18 @@ try {
   const duplicateComplete = await post(`steps/${STEP}/complete`, { lease_token: LEASE });
   assert.equal(duplicateComplete.status, 409, "a completed step must not be completed twice");
 
+  resetFixture({ stepStatus: "running" });
+  const failed = await post(`steps/${STEP}/fail`, {
+    lease_token: LEASE,
+    error_code: "TEMPORARY_FAILURE"
+  });
+  assert.equal(failed.status, 200, "current live lease must be able to fail its running step");
+  const failedBody = await failed.json();
+  assert.equal(failedBody.failed, true);
+  assert.equal(failedBody.retryable, true);
+  assert.equal(failedBody.step.status, "failed");
+  assert.equal(failedBody.step.error_message, undefined, "response must not expose arbitrary error detail");
+
   // Expiry is enforced by PostgreSQL predicates, not merely by request validation.
   resetFixture({ stepStatus: "running", expired: true });
   const expiredStart = await post(`steps/${STEP}/start`, { lease_token: LEASE });
@@ -145,7 +162,7 @@ try {
   const expiredHeartbeat = await post("heartbeat", { lease_token: LEASE });
   assert.equal(expiredHeartbeat.status, 409, "expired execution lease must reject heartbeat renewal");
 
-  console.log("Worker HTTP integration passed: auth/tenant/body guards plus DB-backed start, duplicate-start fence, completion, duplicate-completion fence, and expired-lease rejection for start/complete/fail/heartbeat.");
+  console.log("Worker HTTP integration passed: auth/tenant/body guards plus DB-backed heartbeat renewal, start, duplicate-start fence, completion, duplicate-completion fence, safe failure transition, and expired-lease rejection for start/complete/fail/heartbeat.");
 } finally {
   if (process.env.DATABASE_URL) {
     try { resetFixture({ stepStatus: "running" }); }
