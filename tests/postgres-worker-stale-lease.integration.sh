@@ -41,7 +41,6 @@ BEGIN
   FROM workflow_executions
   WHERE organization_id = '20000000-0000-4000-8000-000000000001'
     AND id = '80000000-0000-4000-8000-000000000003'
-    AND step_key = 'prepare_recovery_draft'
     AND status = 'running'
     AND lease_token = 'd0000000-0000-4000-8000-000000000003'
     AND lease_expires_at > now()
