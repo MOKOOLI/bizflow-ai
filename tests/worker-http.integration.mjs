@@ -52,7 +52,8 @@ const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "star
   env: {
     ...process.env,
     BIZFLOW_WORKER_SECRET: SECRET,
-    BIZFLOW_WORKER_ALLOWED_ORGANIZATIONS: ORG
+    BIZFLOW_WORKER_ALLOWED_ORGANIZATIONS: ORG,
+    DATABASE_DRIVER: "pg"
   },
   stdio: ["ignore", "pipe", "pipe"]
 });
