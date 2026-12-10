@@ -8,6 +8,7 @@ const initialize = read("../src/app/api/internal/worker/[organizationId]/[execut
 const start = read("../src/app/api/internal/worker/[organizationId]/[executionId]/steps/[stepId]/start/route.ts");
 const complete = read("../src/app/api/internal/worker/[organizationId]/[executionId]/steps/[stepId]/complete/route.ts");
 const fail = read("../src/app/api/internal/worker/[organizationId]/[executionId]/steps/[stepId]/fail/route.ts");
+const heartbeat = read("../src/app/api/internal/worker/[organizationId]/[executionId]/heartbeat/route.ts");
 const ledger = read("../db/migrations/0018_workflow_execution_steps.sql");
 const fencing = read("../db/migrations/0019_workflow_step_fencing.sql");
 
@@ -41,4 +42,16 @@ test("database constraints make step identity and idempotency unique per tenant"
   assert.match(ledger, /UNIQUE \(organization_id, idempotency_key\)/);
   assert.match(fencing, /lease_token uuid/);
   assert.match(fencing, /max_attempts BETWEEN 1 AND 10/);
+});
+
+
+test("worker lease validity uses wall-clock time, including the final mutation fence", () => {
+  assert.match(claim, /lease_expires_at = clock_timestamp\(\)/);
+  assert.match(initialize, /lease_expires_at > clock_timestamp\(\)/);
+  for (const route of [heartbeat, start, complete, fail]) {
+    assert.match(route, /lease_expires_at > clock_timestamp\(\)/);
+  }
+  for (const route of [start, complete, fail]) {
+    assert.match(route, /live\.lease_expires_at > clock_timestamp\(\)/);
+  }
 });
