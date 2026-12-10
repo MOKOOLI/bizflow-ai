@@ -3,6 +3,7 @@
 DO $draft_input_login$
 DECLARE
   table_name text;
+  projection record;
 BEGIN
   IF session_user <> 'bizflow_draft_input' OR current_user <> 'bizflow_draft_input' THEN
     RAISE EXCEPTION 'expected a real bizflow_draft_input login; session_user=%, current_user=%',
@@ -46,30 +47,26 @@ BEGIN
     '20000000-0000-4000-8000-000000000001', false);
   PERFORM set_config('app.worker', 'true', false);
 
-  DECLARE
-    projection record;
-  BEGIN
-    SELECT * INTO projection
+  SELECT * INTO projection
     FROM public.get_worker_recovery_draft_input(
       '20000000-0000-4000-8000-000000000001'::uuid,
       '80000000-0000-4000-8000-000000000003'::uuid,
       'd0000000-0000-4000-8000-000000000003'::uuid
     );
-    IF NOT FOUND THEN
-      RAISE EXCEPTION 'real capability login could not read its allowlisted tenant projection';
-    END IF;
-    IF projection.eligible IS DISTINCT FROM true THEN
-      RAISE EXCEPTION 'real capability login received an ineligible projection: %', projection.blockers;
-    END IF;
-    IF projection.store_name <> 'Store A'
-       OR projection.currency <> 'EUR'
-       OR projection.estimated_value <> 89.90 THEN
-      RAISE EXCEPTION 'real capability login received incorrect projection fields';
-    END IF;
-    IF to_jsonb(projection)::text ~* '(email|phone|full_name|email_normalized)' THEN
-      RAISE EXCEPTION 'real capability login projection exposed customer contact PII';
-    END IF;
-  END;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'real capability login could not read its allowlisted tenant projection';
+  END IF;
+  IF projection.eligible IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'real capability login received an ineligible projection: %', projection.blockers;
+  END IF;
+  IF projection.store_name <> 'Store A'
+     OR projection.currency <> 'EUR'
+     OR projection.estimated_value <> 89.90 THEN
+    RAISE EXCEPTION 'real capability login received incorrect projection fields';
+  END IF;
+  IF to_jsonb(projection)::text ~* '(email|phone|full_name|email_normalized)' THEN
+    RAISE EXCEPTION 'real capability login projection exposed customer contact PII';
+  END IF;
 
   -- Tenant B has a live lease and running step, but this login is allowlisted
   -- only for Tenant A. The restrictive RLS fence must return no row.
