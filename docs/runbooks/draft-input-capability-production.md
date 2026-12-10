@@ -55,6 +55,8 @@ Apply only migrations not already recorded as applied, in this exact order:
 
 Migration 0023 must come from the reviewed release commit containing the default-privilege revocation. It should be run by the approved migration operator that is a member of `bizflow_draft_input_owner`.
 
+**Default-privilege ownership guard:** `ALTER DEFAULT PRIVILEGES FOR ROLE bizflow_owner` protects only objects created while `current_user` is `bizflow_owner`. Membership in `bizflow_owner` alone does not activate those defaults. Before any future migration creates application tables intended to be owned by `bizflow_owner`, run that DDL in the same database session after `SET ROLE bizflow_owner` and verify `SELECT current_user` returns `bizflow_owner`. If existing production application tables are owned by a different role, stop and review the default-privilege rule for the actual object-creation role; do not assume this migration covers it.
+
 ## 4. Add only approved organization scopes
 
 Do not add every organization by default. Obtain the exact organization UUIDs approved for this worker deployment.
