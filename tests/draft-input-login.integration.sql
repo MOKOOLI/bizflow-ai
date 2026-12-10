@@ -41,6 +41,38 @@ BEGIN
     END IF;
   END LOOP;
 
+  -- A real login must receive the approved tenant's eligible projection.
+  PERFORM set_config('app.organization_id',
+    '20000000-0000-4000-8000-000000000001', false);
+  PERFORM set_config('app.worker', 'true', false);
+
+  PERFORM *
+  FROM public.get_worker_recovery_draft_input(
+    '20000000-0000-4000-8000-000000000001'::uuid,
+    '80000000-0000-4000-8000-000000000003'::uuid,
+    'd0000000-0000-4000-8000-000000000003'::uuid
+  );
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'real capability login could not read its allowlisted tenant projection';
+  END IF;
+
+  -- Tenant B has a live lease and running step, but this login is allowlisted
+  -- only for Tenant A. The restrictive RLS fence must return no row.
+  PERFORM set_config('app.organization_id',
+    '20000000-0000-4000-8000-000000000002', false);
+  PERFORM *
+  FROM public.get_worker_recovery_draft_input(
+    '20000000-0000-4000-8000-000000000002'::uuid,
+    '80000000-0000-4000-8000-000000000002'::uuid,
+    'd0000000-0000-4000-8000-000000000002'::uuid
+  );
+  IF FOUND THEN
+    RAISE EXCEPTION 'real capability login crossed into a non-allowlisted tenant';
+  END IF;
+
+  PERFORM set_config('app.organization_id', '', false);
+  PERFORM set_config('app.worker', 'false', false);
+
   BEGIN
     PERFORM *
     FROM public.get_worker_recovery_draft_input(
