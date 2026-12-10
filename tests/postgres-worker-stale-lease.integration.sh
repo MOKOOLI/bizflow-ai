@@ -144,6 +144,45 @@ WHERE organization_id = :'org' AND workflow_execution_id = :'execution'
 COMMIT;
 SQL
 
+# A lease can expire while a transaction is still open. now() is fixed at
+# transaction start, so every mutation fence must use clock_timestamp().
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
+  -v org="$organization_id" -v execution="$execution_id" \
+  -v old_lease="$old_lease" <<'SQL'
+BEGIN;
+UPDATE workflow_executions
+SET lease_token = :'old_lease', lease_expires_at = clock_timestamp() + interval '1 second',
+    status = 'running'
+WHERE organization_id = :'org' AND id = :'execution';
+SELECT pg_sleep(1.2);
+DO $assert_wall_clock_expiry$
+DECLARE changed integer; expires_at timestamptz;
+BEGIN
+  SELECT lease_expires_at INTO expires_at
+  FROM workflow_executions
+  WHERE organization_id = '20000000-0000-4000-8000-000000000001'
+    AND id = '80000000-0000-4000-8000-000000000003';
+
+  IF NOT (now() < expires_at AND clock_timestamp() > expires_at) THEN
+    RAISE EXCEPTION 'test did not cross the transaction-time lease boundary';
+  END IF;
+
+  UPDATE workflow_executions
+  SET lease_expires_at = clock_timestamp() + interval '5 minutes'
+  WHERE organization_id = '20000000-0000-4000-8000-000000000001'
+    AND id = '80000000-0000-4000-8000-000000000003'
+    AND status = 'running'
+    AND lease_token = 'd0000000-0000-4000-8000-000000000003'
+    AND lease_expires_at > clock_timestamp();
+  GET DIAGNOSTICS changed = ROW_COUNT;
+  IF changed <> 0 THEN
+    RAISE EXCEPTION 'expired lease was renewed after transaction time became stale';
+  END IF;
+END
+$assert_wall_clock_expiry$;
+ROLLBACK;
+SQL
+
 # Restore the canonical CI fixture for the independent draft-input LOGIN tests.
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
   -v org="$organization_id" -v execution="$execution_id" \
