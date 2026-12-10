@@ -40,24 +40,24 @@ test("all lease lifecycle operations remain tenant-scoped and fenced by current 
 test("claim recovers only due queued/failed work or expired running leases", () => {
   assert.match(claim, /FOR UPDATE OF we SKIP LOCKED/);
   assert.match(claim, /we\.status IN \('queued', 'failed'\)/);
-  assert.match(claim, /we\.status = 'running' AND we\.lease_expires_at <= now\(\)/);
+  assert.match(claim, /we\.status = 'running' AND we\.lease_expires_at <= clock_timestamp\(\)/);
   assert.match(claim, /attempt_count < we\.max_attempts/);
   assert.match(claim, /w\.status = 'active'/);
   assert.match(claim, /lease_token = gen_random_uuid\(\)/);
-  assert.match(claim, /lease_expires_at = now\(\) \+ interval '5 minutes'/);
+  assert.match(claim, /lease_expires_at = clock_timestamp\(\) \+ interval '5 minutes'/);
   assert.match(claim, /status IN \('queued', 'failed', 'running'\)/);
   assert.match(claim, /error_code = 'MAX_ATTEMPTS_EXCEEDED'/);
 });
 
 test("heartbeat only extends a currently owned, unexpired running lease", () => {
-  assert.match(heartbeat, /SET lease_expires_at = now\(\) \+ interval '5 minutes'/);
+  assert.match(heartbeat, /SET lease_expires_at = clock_timestamp\(\) \+ interval '5 minutes'/);
   assert.match(heartbeat, /status = 'running'/);
-  assert.match(heartbeat, /lease_expires_at > now\(\)/);
+  assert.match(heartbeat, /lease_expires_at > clock_timestamp\(\)/);
 });
 
 test("completion is fenced by the current lease and clears lease metadata", () => {
   assert.match(complete, /SET status = 'succeeded'/);
-  assert.match(complete, /finished_at = now\(\)/);
+  assert.match(complete, /finished_at = clock_timestamp\(\)/);
   assert.match(complete, /lease_token = NULL/);
   assert.match(complete, /lease_expires_at = NULL/);
 });
