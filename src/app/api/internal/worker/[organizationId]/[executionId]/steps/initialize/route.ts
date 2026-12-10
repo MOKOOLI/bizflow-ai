@@ -64,7 +64,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
            AND we.id = $2
            AND we.status = 'running'
            AND we.lease_token = $3
-           AND we.lease_expires_at > now()
+           AND we.lease_expires_at > clock_timestamp()
            AND w.status = 'active'
          FOR UPDATE OF we`,
         [organizationId, executionId, body.lease_token]
