@@ -61,8 +61,9 @@ export async function POST(
         attempt_count: number;
         max_attempts: number;
         step_key: string;
+        step_type: string;
       }>(
-        `SELECT status, lease_token, attempt_count, max_attempts, step_key
+        `SELECT status, lease_token, attempt_count, max_attempts, step_key, step_type
          FROM workflow_execution_steps
          WHERE organization_id = $1 AND workflow_execution_id = $2 AND id = $3
          FOR UPDATE`,
@@ -74,7 +75,9 @@ export async function POST(
       // In workflow v1 the worker may execute only draft preparation.
       // Human approval and unknown/future step types stay outside the worker plane.
       if (step.step_key === "request_human_approval") return { reason: "human_gate" as const };
-      if (step.step_key !== "prepare_recovery_draft") return { reason: "unsupported_step" as const };
+      if (step.step_key !== "prepare_recovery_draft" || step.step_type !== "prepare_recovery_draft") {
+        return { reason: "unsupported_step" as const };
+      }
       if (step.attempt_count >= step.max_attempts) return { reason: "exhausted" as const };
       if (!["pending", "failed", "running"].includes(step.status)) {
         return { reason: "transition" as const };
@@ -94,6 +97,8 @@ export async function POST(
              error_message = NULL,
              updated_at = now()
          WHERE organization_id = $1 AND workflow_execution_id = $2 AND id = $3
+           AND step_key = 'prepare_recovery_draft'
+           AND step_type = 'prepare_recovery_draft'
            AND attempt_count < max_attempts
            AND status IN ('pending', 'failed', 'running')
            AND (status <> 'running' OR lease_token IS DISTINCT FROM $4)
