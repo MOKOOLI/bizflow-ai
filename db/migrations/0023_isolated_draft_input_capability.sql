@@ -45,6 +45,10 @@ $role_check$;
 -- Keep the dedicated LOGIN role isolated from future tables created by the
 -- application/migration owner. Without this, a prior ALTER DEFAULT PRIVILEGES
 -- grant can silently give the capability login SELECT on newly created tables.
+-- Revoke both global and schema-specific defaults. A per-schema REVOKE
+-- cannot cancel a privilege granted by the role's global default privileges.
+ALTER DEFAULT PRIVILEGES FOR ROLE bizflow_owner
+  REVOKE SELECT ON TABLES FROM bizflow_draft_input;
 ALTER DEFAULT PRIVILEGES FOR ROLE bizflow_owner IN SCHEMA public
   REVOKE SELECT ON TABLES FROM bizflow_draft_input;
 
