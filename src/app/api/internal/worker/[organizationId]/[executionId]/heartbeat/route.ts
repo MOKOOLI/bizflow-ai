@@ -63,7 +63,8 @@ export async function POST(
       { renewed: true, lease_expires_at: renewed.rows[0].lease_expires_at },
       { headers: { "Cache-Control": "no-store" } }
     );
-  } catch {
+  } catch (error) {
+    console.error("[worker-heartbeat] database operation failed", error);
     return NextResponse.json({ error: "Worker heartbeat failed" }, { status: 500 });
   }
 }
