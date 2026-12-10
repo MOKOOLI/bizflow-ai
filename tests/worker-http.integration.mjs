@@ -113,7 +113,7 @@ try {
   // Exercise the real Next route -> withWorker transaction -> PostgreSQL path.
   resetFixture({ stepStatus: "pending" });
   const heartbeat = await post("heartbeat", { lease_token: LEASE });
-  assert.equal(heartbeat.status, 200, "current live lease must renew its heartbeat");
+  assert.equal(heartbeat.status, 200, `current live lease must renew its heartbeat; server output:\n${serverOutput}`);
   const heartbeatBody = await heartbeat.json();
   assert.equal(heartbeatBody.renewed, true);
 
