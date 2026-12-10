@@ -81,3 +81,5 @@ jobs:
         run: npm run typecheck
       - name: Build
         run: npm run build
+      - name: Worker HTTP route integration tests
+        run: node tests/worker-http.integration.mjs
