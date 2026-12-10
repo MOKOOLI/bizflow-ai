@@ -64,7 +64,14 @@ export async function POST(
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (error) {
-    console.error("[worker-heartbeat] database operation failed", error);
+    // Database error messages can contain connection details or SQL context.
+    // Keep production logs useful without serializing the raw error object.
+    const code =
+      typeof error === "object" && error !== null && "code" in error &&
+      typeof error.code === "string" && /^[0-9A-Z_]{1,32}$/.test(error.code)
+        ? error.code
+        : "unknown";
+    console.error("[worker-heartbeat] database operation failed", { code });
     return NextResponse.json({ error: "Worker heartbeat failed" }, { status: 500 });
   }
 }
