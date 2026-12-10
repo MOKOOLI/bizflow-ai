@@ -9,6 +9,7 @@ const EXECUTION = "80000000-0000-4000-8000-000000000003";
 const STEP = "a0000000-0000-4000-8000-000000000004";
 const SECRET = "ci-only-worker-http-secret-with-at-least-32-characters";
 
+// These HTTP checks intentionally stop before withWorker opens a database transaction.
 async function freePort() {
   const server = createServer();
   server.listen(0, "127.0.0.1");
