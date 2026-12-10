@@ -31,7 +31,7 @@ test("worker claims are tenant-scoped, atomic, bounded, and recover expired leas
   assert.match(route, /we\.organization_id = \$1/);
   assert.match(route, /FOR UPDATE OF we SKIP LOCKED/);
   assert.match(route, /LIMIT 10/);
-  assert.match(route, /lease_expires_at <= now\(\)/);
+  assert.match(route, /lease_expires_at <= clock_timestamp\(\)/);
   assert.match(route, /interval '5 minutes'/);
   assert.match(route, /we\.attempt_count < we\.max_attempts/);
   assert.match(route, /w\.status = 'active'/);
