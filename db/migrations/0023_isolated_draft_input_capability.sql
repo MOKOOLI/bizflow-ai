@@ -92,7 +92,6 @@ REVOKE ALL ON FUNCTION worker_private.worker_draft_input_scope_allows(uuid) FROM
 GRANT EXECUTE ON FUNCTION worker_private.worker_draft_input_scope_allows(uuid) TO bizflow_draft_input_owner;
 COMMENT ON TABLE worker_private.draft_input_role_scopes IS
   'Operator-managed database-side allowlist for dedicated draft-input login roles; not readable or writable by capability logins.';
-GRANT USAGE ON SCHEMA worker_private TO SESSION_USER;
 RESET ROLE;
 
 -- Remove the earlier GUC-only capability. A process using the ordinary
