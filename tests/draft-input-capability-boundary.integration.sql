@@ -48,6 +48,29 @@ BEGIN
     RAISE EXCEPTION 'draft-input login can execute the trigger-only recovery version guard';
   END IF;
 
+  -- Keep the application-owned public function surface closed by default.
+  -- Extension-owned routines are excluded because their EXECUTE grants are
+  -- managed by the extension and are not part of this capability's API.
+  IF EXISTS (
+    SELECT 1
+    FROM pg_proc routine
+    JOIN pg_namespace namespace ON namespace.oid = routine.pronamespace
+    WHERE namespace.nspname = 'public'
+      AND routine.prokind IN ('f', 'p')
+      AND routine.oid <> 'public.get_worker_recovery_draft_input(uuid,uuid,uuid)'::regprocedure
+      AND NOT EXISTS (
+        SELECT 1
+        FROM pg_depend extension_membership
+        WHERE extension_membership.classid = 'pg_proc'::regclass
+          AND extension_membership.objid = routine.oid
+          AND extension_membership.refclassid = 'pg_extension'::regclass
+          AND extension_membership.deptype = 'e'
+      )
+      AND has_function_privilege(session_user, routine.oid, 'EXECUTE')
+  ) THEN
+    RAISE EXCEPTION 'draft-input login can execute an unapproved application function';
+  END IF;
+
   FOREACH table_name IN ARRAY ARRAY[
     'workflows',
     'workflow_executions',
