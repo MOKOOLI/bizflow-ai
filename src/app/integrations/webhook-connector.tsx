@@ -14,6 +14,7 @@ type CreatedConnection = {
 };
 
 export function WebhookConnector() {
+  const router = useRouter();
   const [name, setName] = useState("");
   const [origin, setOrigin] = useState("");
   const [busy, setBusy] = useState(false);
