@@ -16,18 +16,27 @@ export default async function IntegrationsPage() {
   `;
   if (!account?.primary_organization_id) redirect("/onboarding");
 
-  const connections = await withTenant(account.id, account.primary_organization_id, async (client) => {
-    const result = await client.query<{
-      id: string;
-      display_name: string;
-      provider: string;
-      status: string;
-      last_event_at: string | null;
-      created_at: string;
-    }>(
-      "SELECT id, display_name, provider, status, last_event_at, created_at FROM store_connections ORDER BY created_at DESC"
-    );
-    return result.rows;
+  const { connections, canManageConnections } = await withTenant(account.id, account.primary_organization_id, async (client) => {
+    const [membership, result] = await Promise.all([
+      client.query<{ role: string }>(
+        "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2 LIMIT 1",
+        [account.primary_organization_id, account.id]
+      ),
+      client.query<{
+        id: string;
+        display_name: string;
+        provider: string;
+        status: string;
+        last_event_at: string | null;
+        created_at: string;
+      }>(
+        "SELECT id, display_name, provider, status, last_event_at, created_at FROM store_connections ORDER BY created_at DESC"
+      )
+    ]);
+    return {
+      connections: result.rows,
+      canManageConnections: ["owner", "admin"].includes(membership.rows[0]?.role ?? "")
+    };
   });
 
   return (
@@ -47,7 +56,7 @@ export default async function IntegrationsPage() {
 
         <section className="surface mt-5 overflow-hidden rounded-2xl">
           <div className="border-b border-white/[0.07] px-5 py-4"><h2 className="text-sm font-semibold text-slate-100">Your connections</h2><p className="mt-1 text-[10px] text-slate-500">Connection status is updated only after a valid signed event is received.</p></div>
-          {connections.length === 0 ? <div className="px-5 py-10 text-center text-xs text-slate-500">No commerce endpoints created yet.</div> : <div className="divide-y divide-white/[0.06]">{connections.map(connection=><div key={connection.id} className="flex flex-wrap items-center gap-3 px-5 py-4"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.04] text-slate-300"><Plug size={15}/></div><div className="min-w-0 flex-1"><div className="text-xs font-medium text-slate-200">{connection.display_name}</div><div className="mt-1 text-[10px] text-slate-500">{connection.provider.replace("_"," ")} · created {new Date(connection.created_at).toLocaleDateString()}</div></div><span className={connection.status==="active" ? "inline-flex items-center gap-1 rounded-full border border-emerald-300/20 bg-emerald-300/[0.06] px-2.5 py-1 text-[10px] text-emerald-200" : "inline-flex items-center gap-1 rounded-full border border-amber-300/20 bg-amber-300/[0.06] px-2.5 py-1 text-[10px] text-amber-200"}>{connection.status==="active" ? <CheckCircle2 size={11}/> : <Clock3 size={11}/>}{connection.status}</span><div className="w-full text-[10px] text-slate-600 sm:w-auto">{connection.last_event_at ? `Last event ${new Date(connection.last_event_at).toLocaleString()}` : "Waiting for first signed event"}</div>{connection.provider === "custom_webhook" && <ConnectionActions connectionId={connection.id} status={connection.status}/>}</div>)}</div>}
+          {connections.length === 0 ? <div className="px-5 py-10 text-center text-xs text-slate-500">No commerce endpoints created yet.</div> : <div className="divide-y divide-white/[0.06]">{connections.map(connection=><div key={connection.id} className="flex flex-wrap items-center gap-3 px-5 py-4"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.04] text-slate-300"><Plug size={15}/></div><div className="min-w-0 flex-1"><div className="text-xs font-medium text-slate-200">{connection.display_name}</div><div className="mt-1 text-[10px] text-slate-500">{connection.provider.replace("_"," ")} · created {new Date(connection.created_at).toLocaleDateString()}</div></div><span className={connection.status==="active" ? "inline-flex items-center gap-1 rounded-full border border-emerald-300/20 bg-emerald-300/[0.06] px-2.5 py-1 text-[10px] text-emerald-200" : "inline-flex items-center gap-1 rounded-full border border-amber-300/20 bg-amber-300/[0.06] px-2.5 py-1 text-[10px] text-amber-200"}>{connection.status==="active" ? <CheckCircle2 size={11}/> : <Clock3 size={11}/>}{connection.status}</span><div className="w-full text-[10px] text-slate-600 sm:w-auto">{connection.last_event_at ? `Last event ${new Date(connection.last_event_at).toLocaleString()}` : "Waiting for first signed event"}</div>{canManageConnections && connection.provider === "custom_webhook" && <ConnectionActions connectionId={connection.id} status={connection.status}/>}</div>)}</div>}
         </section>
 
         <section className="mt-5 grid gap-3 md:grid-cols-2">
