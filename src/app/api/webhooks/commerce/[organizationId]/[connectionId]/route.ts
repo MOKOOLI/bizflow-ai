@@ -117,7 +117,8 @@ export async function POST(request: Request, context: RouteContext) {
         `SELECT credential_ciphertext, status
          FROM store_connections
          WHERE id = $1 AND organization_id = $2 AND provider = 'custom_webhook'
-         LIMIT 1`,
+         LIMIT 1
+         FOR UPDATE`,
         [connectionId, organizationId]
       );
       const connection = connectionResult.rows[0];
