@@ -34,7 +34,6 @@ test("webhook revocation is tenant-scoped, owner/admin-only, and auditable", () 
   const firstTransition = route.indexOf("if (updated.rowCount === 1)");
   const auditInsert = route.indexOf("INSERT INTO audit_logs");
   assert.ok(firstTransition !== -1 && auditInsert > firstTransition);
-  assert.ok(auditInsert > firstTransition);
   assert.match(
     route.slice(auditInsert),
     /return \{ forbidden: false as const, revoked: true \}/
