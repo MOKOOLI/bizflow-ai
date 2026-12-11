@@ -39,6 +39,8 @@ test("commerce webhook ingestion rejects revoked connections before decrypting c
   assert.notEqual(disabledGuard, -1);
   assert.notEqual(decrypt, -1);
   assert.ok(disabledGuard < decrypt);
+  // Serialize in-flight ingestion against revocation so a late webhook cannot reactivate the endpoint.
+  assert.match(route, /LIMIT 1\\s+FOR UPDATE/);
 });
 
 test("integrations UI exposes revoke only to managers and renders revoked state distinctly", () => {
