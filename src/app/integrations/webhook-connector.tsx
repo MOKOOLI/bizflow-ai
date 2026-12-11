@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Check, Copy, LoaderCircle, LockKeyhole, Plus, Webhook } from "lucide-react";
 
 type CreatedConnection = {
@@ -13,6 +14,7 @@ type CreatedConnection = {
 };
 
 export function WebhookConnector() {
+  const router = useRouter();
   const [name, setName] = useState("");
   const [origin, setOrigin] = useState("");
   const [busy, setBusy] = useState(false);
@@ -34,6 +36,7 @@ export function WebhookConnector() {
       if (!response.ok) throw new Error(result.error || "Could not create webhook.");
       setCreated(result);
       setName("");
+      router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not create webhook.");
     } finally {
