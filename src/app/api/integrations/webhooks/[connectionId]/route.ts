@@ -60,7 +60,20 @@ export async function DELETE(request: Request, context: RouteContext) {
         [connectionId, account.primary_organization_id]
       );
 
-      if (updated.rowCount === 1) return { forbidden: false as const, revoked: true };
+      if (updated.rowCount === 1) {
+        await client.query(
+          `INSERT INTO audit_logs
+             (organization_id, actor_user_id, action, target_type, target_id, outcome, metadata)
+           VALUES ($1, $2, 'commerce_webhook.revoked', 'store_connection', $3, 'success', $4::jsonb)`,
+          [
+            account.primary_organization_id,
+            account.id,
+            connectionId,
+            JSON.stringify({ provider: "custom_webhook" })
+          ]
+        );
+        return { forbidden: false as const, revoked: true };
+      }
       const existing = await client.query<{ status: string }>(
         "SELECT status FROM store_connections WHERE id = $1 AND organization_id = $2 AND provider = 'custom_webhook' LIMIT 1",
         [connectionId, account.primary_organization_id]
