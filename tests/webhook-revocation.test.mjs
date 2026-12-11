@@ -60,3 +60,26 @@ test("integrations UI exposes revoke only to managers and renders revoked state 
   assert.match(actions, /method: "DELETE"/);
   assert.match(actions, /router\.refresh\(\)/);
 });
+
+test("revocation and its audit record share one tenant transaction", () => {
+  const route = readFileSync(
+    new URL("../src/app/api/integrations/webhooks/[connectionId]/route.ts", import.meta.url),
+    "utf8"
+  );
+  const database = readFileSync(new URL("../src/lib/db.ts", import.meta.url), "utf8");
+  const tenantTransaction = database.slice(
+    database.indexOf("export async function withTenant"),
+    database.indexOf("export async function withWebhook")
+  );
+  const updatePosition = route.indexOf("SET status = 'revoked'");
+  const auditPosition = route.indexOf("INSERT INTO audit_logs");
+
+  assert.notEqual(updatePosition, -1);
+  assert.notEqual(auditPosition, -1);
+  assert.ok(updatePosition < auditPosition);
+  assert.match(route, /withTenant\(account\.id, account\.primary_organization_id/);
+  assert.match(tenantTransaction, /await client\.query\("BEGIN"\)/);
+  assert.match(tenantTransaction, /await client\.query\("COMMIT"\)/);
+  assert.match(tenantTransaction, /await client\.query\("ROLLBACK"\)/);
+  assert.match(tenantTransaction, /finally\s*\{\s*client\.release\(\)/);
+});
