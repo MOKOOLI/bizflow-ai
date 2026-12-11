@@ -27,7 +27,13 @@ test("webhook revocation is tenant-scoped, owner/admin-only, and auditable", () 
   // Only a first successful state transition may create the success audit event.
   assert.match(route, /AND status <> 'revoked'/);
   assert.match(route, /if \(updated\.rowCount === 1\)/);
-  assert.match(route, /if \(updated\.rowCount === 1\)[\\s\\S]*?INSERT INTO audit_logs/);
+  const firstTransition = route.indexOf("if (updated.rowCount === 1)");
+  const auditInsert = route.indexOf("INSERT INTO audit_logs");
+  assert.ok(firstTransition !== -1 && auditInsert > firstTransition);
+  assert.match(
+    route.slice(firstTransition, auditInsert),
+    /return \{ forbidden: false as const, revoked: true \}/
+  );
   // Repeated revocation must report the existing revoked state without another audit insert.
   assert.match(route, /SELECT status FROM store_connections WHERE id = \$1 AND organization_id = \$2/);
   assert.match(route, /existing\.rows\[0\]\?\.status === "revoked"/);
