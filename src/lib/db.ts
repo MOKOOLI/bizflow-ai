@@ -56,7 +56,10 @@ export async function query<T extends Record<string, unknown> = Record<string, u
   strings: TemplateStringsArray,
   ...values: unknown[]
 ): Promise<T[]> {
-  const statement = strings.reduce((sql, part, index) => sql + (index < values.length ? "$" + (index + 1) : "") + part, "");
+  const statement = strings.reduce(
+    (sql, part, index) => sql + part + (index < values.length ? "$" + (index + 1) : ""),
+    ""
+  );
   const result = await getPool().query<T>(statement, values);
   return result.rows;
 }
