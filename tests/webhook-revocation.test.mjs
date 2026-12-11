@@ -37,6 +37,10 @@ test("webhook revocation is tenant-scoped, owner/admin-only, and auditable", () 
   // Repeated revocation must report the existing revoked state without another audit insert.
   assert.match(route, /SELECT status FROM store_connections WHERE id = \$1 AND organization_id = \$2/);
   assert.match(route, /existing\.rows\[0\]\?\.status === "revoked"/);
+  const existingStateBranch = route.slice(route.indexOf("const existing ="));
+  assert.ok(!existingStateBranch.includes("INSERT INTO audit_logs"));
+  assert.match(route, /if \(!session\?\.user\?\.id\)/);
+  assert.match(route, /Authentication required/);
   assert.match(schema, /CREATE TABLE IF NOT EXISTS audit_logs/);
   assert.match(schema, /outcome text NOT NULL CHECK \(outcome IN \('success', 'denied', 'failure'\)\)/);
 });
