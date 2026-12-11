@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { ArrowUpRight, CheckCircle2, Clock3, Plug, ShieldCheck } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, Clock3, Plug, ShieldCheck, ShieldOff } from "lucide-react";
 import { auth } from "@/lib/auth/server";
 import { query, withTenant } from "@/lib/db";
 import { WebhookConnector } from "./webhook-connector";
