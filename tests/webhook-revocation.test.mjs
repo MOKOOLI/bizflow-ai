@@ -23,7 +23,7 @@ test("webhook revocation is tenant-scoped, owner/admin-only, and auditable", () 
   assert.match(route, /tracking_token_hash = NULL/);
   assert.match(route, /allowed_origins = '\{\}'/);
   assert.match(route, /INSERT INTO audit_logs/);
-  assert.match(route, /commerce_webhook\\.revoked/);
+  assert.match(route, /commerce_webhook\.revoked/);
   // Only a first successful state transition may create the success audit event.
   assert.match(route, /AND status <> 'revoked'/);
   assert.match(route, /if \(updated\.rowCount === 1\)/);
