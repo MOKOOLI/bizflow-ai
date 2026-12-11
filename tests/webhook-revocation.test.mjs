@@ -13,6 +13,10 @@ test("webhook revocation is tenant-scoped, owner/admin-only, and auditable", () 
   );
 
   assert.match(route, /request\.headers\.get\(["']origin["']\)/);
+  assert.match(route, /if \(!requestOrigin \|\| requestOrigin !== appOrigin\)/);
+  assert.match(route, /if \(!uuid\.test\(connectionId\)\)/);
+  assert.ok(route.indexOf("Invalid request origin") < route.indexOf("auth.getSession()"));
+  assert.ok(route.indexOf("Connection not found") < route.indexOf("auth.getSession()"));
   assert.match(route, /auth\.getSession\(\)/);
   assert.match(route, /\["owner", "admin"\]/);
   assert.match(route, /organization_id = \$2/);
