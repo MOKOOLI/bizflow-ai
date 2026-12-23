@@ -65,6 +65,3 @@ See [.env.example](.env.example). Never commit real credentials.
 
 Do not put provider secrets in browser code. Enforce organization scoping in every server-side query. Validate webhook signatures, deduplicate events, rate-limit public endpoints, and log security-sensitive actions. The current scaffold is not production-ready for real customer data until these controls and authentication are implemented and tested.
 
-## Project collaboration
-
-- **Project partner & collaborator:** [fatemengh79@gmail.com](mailto:fatemengh79@gmail.com)
